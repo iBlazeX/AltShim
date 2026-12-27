@@ -92,7 +92,8 @@ fn fixture_tools(tag: &str, tools: &[&str]) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for t in tools {
-        std::fs::copy("/bin/echo", dir.join(format!("{t}.exe"))).unwrap();
+        let src = PathBuf::from(env!("CARGO_BIN_EXE_altshim"));
+        std::fs::copy(src, dir.join(format!("{t}.exe"))).unwrap();
     }
     dir
 }
@@ -147,9 +148,15 @@ fn disable_makes_stub_refuse_and_enable_restores() {
     // The stub logic is cross-platform: Home.stub resolves the workspace-built
     // stub binary (ALTSHIM_STUB_EXE overrides on hosts where the layout differs).
     let home = Home::new("disable");
-    home.write_config(
-        "[shims.npm]\nkind = \"forward\"\ntarget = \"/bin/echo\"\ndomain = \"js\"\n",
-    );
+    // An always-present target that exits 0 with these args on each host.
+    let (target, run_args): (&str, &[&str]) = if cfg!(windows) {
+        ("cmd.exe", &["/c", "echo", "enabled-again"])
+    } else {
+        ("/bin/echo", &["enabled-again"])
+    };
+    home.write_config(&format!(
+        "[shims.npm]\nkind = \"forward\"\ntarget = \"{target}\"\ndomain = \"js\"\n"
+    ));
     home.put_shim("npm");
     let cfg_path = home.dir.join("shims.toml");
 
@@ -160,7 +167,7 @@ fn disable_makes_stub_refuse_and_enable_restores() {
     assert_eq!(cfg.shims["npm"].domain, "disabled:js");
 
     let out = Command::new(home.dir.join("shims").join("npm.exe"))
-        .arg("install")
+        .args(run_args)
         .env("ALTSHIM_CONFIG", &cfg_path)
         .output()
         .unwrap();
@@ -175,7 +182,7 @@ fn disable_makes_stub_refuse_and_enable_restores() {
     let cfg = ShimConfig::load(&cfg_path).unwrap();
     assert_eq!(cfg.shims["npm"].domain, "js");
     let out = Command::new(home.dir.join("shims").join("npm.exe"))
-        .arg("install")
+        .args(run_args)
         .env("ALTSHIM_CONFIG", &cfg_path)
         .output()
         .unwrap();

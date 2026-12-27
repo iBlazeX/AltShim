@@ -20,7 +20,8 @@ fn fixture_dir(tag: &str, tools: &[&str]) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for t in tools {
-        std::fs::copy("/bin/echo", dir.join(format!("{t}.exe"))).unwrap();
+        let src = PathBuf::from(env!("CARGO_BIN_EXE_altshim"));
+        std::fs::copy(src, dir.join(format!("{t}.exe"))).unwrap();
     }
     dir
 }
@@ -44,7 +45,7 @@ fn probe_ignores_the_shim_dir() {
     let home = fixture_dir("shimhome", &[]);
     let shimdir = home.join("shims");
     std::fs::create_dir_all(&shimdir).unwrap();
-    std::fs::copy("/bin/echo", shimdir.join("npm.exe")).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_altshim"), shimdir.join("npm.exe")).unwrap();
     let real = fixture_dir("real", &["npm"]);
     with_path(&[shimdir.as_path(), real.as_path()], || {
         std::env::set_var("ALTSHIM_HOME", &home);

@@ -20,7 +20,8 @@ fn fixture_dir(tag: &str, tools: &[&str]) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for t in tools {
-        std::fs::copy("/bin/echo", dir.join(format!("{t}.exe"))).unwrap();
+        let src = PathBuf::from(env!("CARGO_BIN_EXE_altshim"));
+        std::fs::copy(src, dir.join(format!("{t}.exe"))).unwrap();
     }
     dir
 }

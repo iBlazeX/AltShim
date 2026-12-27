@@ -20,8 +20,9 @@ fn fixture_dir(tag: &str, tools: &[&str]) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for t in tools {
-        let dst = dir.join(format!("{t}.exe"));
-        std::fs::copy("/bin/echo", &dst).unwrap();
+        // Portable stand-in binary (exists on every host the tests build on).
+        let src = PathBuf::from(env!("CARGO_BIN_EXE_altshim"));
+        std::fs::copy(src, dir.join(format!("{t}.exe"))).unwrap();
     }
     dir
 }
