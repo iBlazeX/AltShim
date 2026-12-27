@@ -247,7 +247,82 @@ fn resolve_program(program: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
     None
 }
 
-fn run(spec: CommandSpec, shim: &str) -> i32 {
+// Windows absolute path → WSL path via the automount root. None = not a
+// Windows absolute path (leave unchanged) or UNC (caller fails loud).
+fn translate_path(p: &str, root: &str) -> Option<String> {
+    if p.starts_with(r"\\") || p.starts_with("//") {
+        return None; // UNC
+    }
+    let bytes = p.as_bytes();
+    if bytes.len() < 2 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' {
+        return None; // relative or already-POSIX
+    }
+    let drive = bytes[0].to_ascii_lowercase() as char;
+    let rest = p[2..].trim_start_matches(['\\', '/']).replace('\\', "/");
+    Some(format!("{root}/{drive}/{rest}"))
+}
+
+fn locate_wsl() -> PathBuf {
+    let system = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+    let sys32 = system.join("System32").join("wsl.exe");
+    if sys32.exists() {
+        return sys32;
+    }
+    // 32-bit parent process → real System32 is masked as Sysnative.
+    let sysnative = system.join("Sysnative").join("wsl.exe");
+    if sysnative.exists() {
+        return sysnative;
+    }
+    sys32
+}
+
+fn run_wsl(spec: CommandSpec, shim: &str, root: &str) -> i32 {
+    let CommandSpec::Wsl { cd, bin, args } = spec else {
+        unreachable!("run_wsl called with non-wsl spec");
+    };
+    let wsl = locate_wsl();
+    let mut cmd_args: Vec<String> = Vec::new();
+    let cwd_str = cd.to_string_lossy().into_owned();
+    if cwd_str.starts_with(r"\\") || cwd_str.starts_with("//") {
+        eprintln!("altshim[{shim}]: UNC cwd not supported by WSL — running with $HOME");
+    } else {
+        cmd_args.push("--cd".into());
+        cmd_args.push(cwd_str);
+    }
+    cmd_args.push("--exec".into());
+    cmd_args.push(bin.clone());
+    for a in &args {
+        if a.starts_with(r"\\") || a.starts_with("//") {
+            FailLoud {
+                shim: shim.to_string(),
+                target: format!("wsl:{bin}"),
+                asked: a.clone(),
+                why: format!("cannot translate {a} for WSL (UNC paths have no WSL form)"),
+                suggestion: None,
+            }
+            .emit();
+        }
+        match translate_path(a, root) {
+            Some(t) => cmd_args.push(t),
+            None => cmd_args.push(a.clone()),
+        }
+    }
+    match std::process::Command::new(&wsl).args(&cmd_args).status() {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(e) => FailLoud {
+            shim: shim.to_string(),
+            target: wsl.to_string_lossy().into_owned(),
+            asked: cmd_args.join(" "),
+            why: format!("failed to launch wsl.exe: {e}"),
+            suggestion: None,
+        }
+        .emit(),
+    }
+}
+
+fn run(spec: CommandSpec, shim: &str, root: &str) -> i32 {
     match spec {
         CommandSpec::Windows { program, args } => {
             let dirs = cleaned_path_dirs();
@@ -283,14 +358,7 @@ fn run(spec: CommandSpec, shim: &str) -> i32 {
                 .emit(),
             }
         }
-        CommandSpec::Wsl { .. } => FailLoud {
-            shim: shim.to_string(),
-            target: "wsl".into(),
-            asked: String::new(),
-            why: "wsl kind is not implemented in this stub build".into(),
-            suggestion: Some("update altshim".into()),
-        }
-        .emit(),
+        CommandSpec::Wsl { .. } => run_wsl(spec, shim, root),
     }
 }
 
@@ -354,6 +422,47 @@ fn main() {
         }
     }
 
-    let code = run(spec, &name);
+    let root = entry
+        .extra
+        .clone()
+        .unwrap_or_else(|| "/mnt".to_string());
+    let code = run(spec, &name, &root);
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod translate_path_tests {
+    use super::translate_path;
+
+    #[test]
+    fn drive_letter_absolute_translates_with_default_root() {
+        assert_eq!(translate_path(r"C:\a b\c", "/mnt").as_deref(), Some("/mnt/c/a b/c"));
+    }
+
+    #[test]
+    fn drive_letter_absolute_translates_with_custom_root() {
+        assert_eq!(translate_path(r"C:\a\c", "/data").as_deref(), Some("/data/c/a/c"));
+    }
+
+    #[test]
+    fn forward_slash_drive_paths_translate() {
+        assert_eq!(translate_path("C:/x/y", "/mnt").as_deref(), Some("/mnt/c/x/y"));
+    }
+
+    #[test]
+    fn relative_paths_pass_through_untranslated() {
+        assert_eq!(translate_path("relative/path", "/mnt"), None);
+        assert_eq!(translate_path("a b", "/mnt"), None);
+    }
+
+    #[test]
+    fn unc_paths_are_not_translatable() {
+        assert_eq!(translate_path(r"\\server\share\x", "/mnt"), None);
+    }
+
+    #[test]
+    fn plain_args_are_not_translatable() {
+        assert_eq!(translate_path("--flag", "/mnt"), None);
+        assert_eq!(translate_path("/mnt/already/linux", "/mnt"), None);
+    }
 }
