@@ -24,22 +24,30 @@
 
 - **Done:** docs committed (`41ffceb`); git repo + branch; plan workspace
   and ledger written; pre-flight interface scan done (no conflicts).
-- **Task 1 files are written but UNCOMMITTED** (workspace scaffold:
-  `Cargo.toml`, `rust-toolchain.toml`, `crates/{altshim-common,altshim-shimhost,altshim}`).
-  Workspace builds and tests clean on Linux. There is one compiler
-  warning to resolve in Task 5 (`unused_dependencies` in
-  altshim-shimhost — the dep gets used then). Verify against the Task 1
-  brief, commit per plan, continue. Rewriting is fine too.
-- **Toolchain:** Rust 1.101.0 installed on the Linux build host at
-  `~/.cargo/bin` (not on PATH — `export PATH="$HOME/.cargo/bin:$PATH"`).
-- **Windows machine (WINDOWS-FIRE)** is reachable from this session via
-  the remote terminal (`device="user"`, Git Bash at
-  `D:\Program Files\Git\bin\bash.exe`). **No Rust installed there.**
-  Tasks 5–8 and 12 carry `#[cfg(windows)]` tests that must run on a
-  Windows host. When you reach Task 5, ask the owner whether to install
-  rustup on WINDOWS-FIRE, then mirror the (small) workspace over and run
-  the Windows-gated tests per task. WSL there: WSL 3.0.5.0, Debian
-  default — same build the research tested.
+- **State:** Task 1 (workspace scaffold) is COMMITTED (`5de74ec`) and
+  builds/tests green on Linux — verify it against the Task 1 brief, then
+  continue from Task 2. Nothing else exists; no test files, no half-done
+  work. One compiler warning (`unused_dependencies` in altshim-shimhost)
+  resolves itself in Task 5 when the dep gets used.
+
+## Toolchain (verified 2026-12-27)
+
+- **VM / Linux build host:** Rust 1.101.0 at `~/.cargo/bin` (**not on
+  PATH** — `export PATH="$HOME/.cargo/bin:$PATH"`). **The owner approved
+  building on the VM, with output targeting Windows PCs.**
+- **WINDOWS-FIRE, Windows-native:** no Rust. Reachable from a Hermes
+  session via the remote terminal (`device="user"`, Git Bash at
+  `D:\Program Files\Git\bin\bash.exe`).
+- **WINDOWS-FIRE, WSL Debian:** rustc/cargo **1.100.1** at
+  `~/.cargo/bin`, on PATH only in interactive shells (`bash -lc` won't
+  find it). Linux-native — `#[cfg(windows)]` tests will NOT run there.
+- **Windows-gated tests (Tasks 5–8, 12):** cross-compile on the VM to
+  `x86_64-pc-windows-gnu` (`rustup target add x86_64-pc-windows-gnu` +
+  `apt install mingw-w64` on the VM), transfer the test executables to
+  WINDOWS-FIRE (small files; base64 over the remote terminal works), and
+  run them there as native Windows processes. Tests that call `wsl.exe`
+  only ever run on WINDOWS-FIRE. Static-link the gnu builds
+  (`-C target-feature=+crt-static`) so the test exes are self-contained.
 
 ## Locked decisions (do not reopen)
 
