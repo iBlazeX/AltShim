@@ -46,10 +46,27 @@ impl Shim {
         let other = tmp.join("other");
         std::fs::create_dir_all(&shims).unwrap();
         std::fs::create_dir_all(&other).unwrap();
-        std::fs::copy(test_bins().join("altshim-shimhost.exe"), shims.join(format!("{name}.exe")))
-            .unwrap();
+        // Defender briefly locks freshly-built exes on CI runners; retry.
+        let copy_retry = |src: &PathBuf, dst: PathBuf| {
+            for i in 0..10 {
+                match std::fs::copy(src, &dst) {
+                    Ok(_) => break,
+                    Err(e) if e.kind() == std::io::ErrorKind::Uncategorized && i < 9 => {
+                        std::thread::sleep(std::time::Duration::from_millis(200));
+                    }
+                    Err(e) => panic!("copy {src:?}: {e}"),
+                }
+            }
+        };
+        copy_retry(
+            &test_bins().join("altshim-shimhost.exe"),
+            shims.join(format!("{name}.exe")),
+        );
         // a same-named binary OUTSIDE the shim dir: the fallthrough target
-        std::fs::copy(test_bins().join("argv-echo.exe"), other.join(format!("{name}.exe"))).unwrap();
+        copy_retry(
+            &test_bins().join("argv-echo.exe"),
+            other.join(format!("{name}.exe")),
+        );
         let strict_line = if strict { "strict = true\n" } else { "" };
         let cfg = tmp.join("shims.toml");
         std::fs::write(

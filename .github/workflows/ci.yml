@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --workspace
+      - name: Let Defender release freshly-built exes
+        run: Start-Sleep -Seconds 5
       - name: Point tests at the built binaries
         run: |
           "ALTSHIM_TEST_BINS=$env:GITHUB_WORKSPACE\target\debug" >> $env:GITHUB_ENV
