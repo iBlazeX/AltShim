@@ -67,6 +67,11 @@ impl Shim {
             &test_bins().join("argv-echo.exe"),
             other.join(format!("{name}.exe")),
         );
+        // the mapped tables target argv-echo.exe itself — it must resolve on PATH
+        copy_retry(
+            &test_bins().join("argv-echo.exe"),
+            other.join("argv-echo.exe"),
+        );
         let strict_line = if strict { "strict = true\n" } else { "" };
         let cfg = tmp.join("shims.toml");
         std::fs::write(
