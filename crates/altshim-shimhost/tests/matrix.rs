@@ -7,6 +7,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod common;
+use common::copy_retry;
+
 fn test_bins() -> PathBuf {
     PathBuf::from(
         std::env::var("ALTSHIM_TEST_BINS")
@@ -32,7 +35,7 @@ fn write_exe_shim(dir: &Path, stub: bool) -> PathBuf {
         test_bins().join("argv-echo.exe")
     };
     let dst = dir.join("shimcmd.exe");
-    std::fs::copy(src, dst).unwrap();
+    copy_retry(&src, &dst);
     dir.join("shimcmd.exe")
 }
 
@@ -112,8 +115,8 @@ fn matrix_forward_argv_fidelity_and_exit_code() {
     let other = dir.join("other");
     std::fs::create_dir_all(&shims).unwrap();
     std::fs::create_dir_all(&other).unwrap();
-    std::fs::copy(test_bins().join("altshim-shimhost.exe"), shims.join("shimfwd.exe")).unwrap();
-    std::fs::copy(test_bins().join("argv-echo.exe"), other.join("echotarget.exe")).unwrap();
+    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join("shimfwd.exe"));
+    copy_retry(&test_bins().join("argv-echo.exe"), &other.join("echotarget.exe"));
     let cfg = dir.join("shims.toml");
     std::fs::write(
         &cfg,
@@ -139,8 +142,8 @@ fn matrix_mapped_argv_fidelity() {
     let other = dir.join("other");
     std::fs::create_dir_all(&shims).unwrap();
     std::fs::create_dir_all(&other).unwrap();
-    std::fs::copy(test_bins().join("altshim-shimhost.exe"), shims.join("npm.exe")).unwrap();
-    std::fs::copy(test_bins().join("argv-echo.exe"), other.join("argv-echo.exe")).unwrap();
+    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join("npm.exe"));
+    copy_retry(&test_bins().join("argv-echo.exe"), &other.join("argv-echo.exe"));
     let table = "[from]\nname = \"npm\"\n[to]\ncommand = \"bun\"\n[verbs]\ninstall = \"install\"\n[no-equivalent]\nverbs = [\"config\"]\n[divergence-notices]\nnotes = []\n";
     let cfg = dir.join("shims.toml");
     std::fs::write(
@@ -190,7 +193,7 @@ fn matrix_wsl_argv_fidelity() {
     let dir = fixture_dir("matrix-wsl");
     let shims = dir.join("shims");
     std::fs::create_dir_all(&shims).unwrap();
-    std::fs::copy(test_bins().join("altshim-shimhost.exe"), shims.join("wslecho.exe")).unwrap();
+    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join("wslecho.exe"));
     let cfg = dir.join("shims.toml");
     std::fs::write(
         &cfg,

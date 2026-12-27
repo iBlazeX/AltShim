@@ -8,6 +8,9 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod common;
+use common::copy_retry;
+
 fn stub_exe() -> PathBuf {
     std::env::var_os("ALTSHIM_STUB_EXE")
         .map(PathBuf::from)
@@ -20,7 +23,7 @@ fn unknown_name_is_stale_shim_failure() {
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let exe = tmp.join("nosuchtool.exe");
-    std::fs::copy(stub_exe(), &exe).unwrap();
+    copy_retry(&stub_exe(), &exe);
     let cfg = tmp.join("shims.toml");
     std::fs::write(
         &cfg,

@@ -7,6 +7,9 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod common;
+use common::copy_retry;
+
 fn test_bins() -> PathBuf {
     PathBuf::from(
         std::env::var("ALTSHIM_TEST_BINS")
@@ -34,7 +37,7 @@ fn make_shim(name: &str, target: &str, extra: Option<&str>) -> (PathBuf, PathBuf
     let _ = std::fs::remove_dir_all(&tmp);
     let shims = tmp.join("shims");
     std::fs::create_dir_all(&shims).unwrap();
-    std::fs::copy(test_bins().join("altshim-shimhost.exe"), shims.join(format!("{name}.exe"))).unwrap();
+    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join(format!("{name}.exe")));
     let extra_line = match extra {
         Some(e) => format!("extra = \"{e}\"\n"),
         None => String::new(),
