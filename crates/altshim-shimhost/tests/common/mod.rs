@@ -1,5 +1,7 @@
 // Windows Defender briefly locks freshly-linked exes (os error 32, sharing
 // violation); retry copies instead of failing the suite.
+use std::process::Command;
+
 #[allow(dead_code)]
 pub fn copy_retry(src: &std::path::Path, dst: &std::path::Path) {
     for i in 0..10 {
