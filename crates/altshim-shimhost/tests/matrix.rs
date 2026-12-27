@@ -167,6 +167,20 @@ fn matrix_wsl_argv_fidelity() {
         eprintln!("wsl absent — skipping");
         return;
     }
+    // --status succeeds even with no distro installed (CI runners); require one.
+    let distros = Command::new("C:\\Windows\\System32\\wsl.exe")
+        .arg("--list")
+        .arg("--quiet")
+        .output();
+    // wsl.exe prints UTF-16LE; lossy-decode and look for any distro name.
+    let has_distro = matches!(distros, Ok(ref o) if {
+        let txt = String::from_utf16_lossy(&o.stdout);
+        txt.chars().any(|c| c.is_alphabetic())
+    });
+    if !has_distro {
+        eprintln!("wsl present but no distro installed — skipping");
+        return;
+    }
     let dir = fixture_dir("matrix-wsl");
     let shims = dir.join("shims");
     std::fs::create_dir_all(&shims).unwrap();
