@@ -174,8 +174,14 @@ fn matrix_wsl_argv_fidelity() {
         .output();
     // wsl.exe prints UTF-16LE; lossy-decode and look for any distro name.
     let has_distro = matches!(distros, Ok(ref o) if {
-        let txt = String::from_utf16_lossy(&o.stdout);
-        txt.chars().any(|c| c.is_alphabetic())
+        let units: Vec<u16> = o
+            .stdout
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
+        String::from_utf16_lossy(&units)
+            .chars()
+            .any(|c| c.is_alphabetic())
     });
     if !has_distro {
         eprintln!("wsl present but no distro installed — skipping");
