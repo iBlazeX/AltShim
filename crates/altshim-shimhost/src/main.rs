@@ -1,4 +1,4 @@
-use altshim_common::{Kind, ShimConfig, ShimEntry};
+use altshim_common::{Kind, Mapping, ShimConfig, ShimEntry};
 use std::path::{Path, PathBuf};
 
 // Shim name from our own executable filename (strip .exe, case-insensitive).
@@ -79,14 +79,130 @@ fn build_spec(entry: &ShimEntry, shim: &str, args: Vec<String>) -> Result<Comman
             bin: entry.target.clone(),
             args,
         }),
-        Kind::Mapped => Err(FailLoud {
-            shim: shim.to_string(),
-            target: entry.target.clone(),
-            asked: args.join(" "),
-            why: "mapped kind is not implemented in this stub build".into(),
-            suggestion: Some("update altshim".into()),
-        }),
+        Kind::Mapped => {
+            // The mapping table travels inline in the config entry (design §2:
+            // the stub reads exactly one config file). Missing/garbled table
+            // = stale shim (Review Focus 5).
+            let table_text = match entry.table.as_deref() {
+                Some(t) if !t.trim().is_empty() => t,
+                _ => FailLoud {
+                    shim: shim.to_string(),
+                    target: entry.target.clone(),
+                    asked: args.join(" "),
+                    why: "stale shim — run `altshim scan`".into(),
+                    suggestion: Some("altshim scan".to_string()),
+                }
+                .emit(),
+            };
+            let m = match Mapping::parse(table_text) {
+                Ok(m) => m,
+                Err(e) => FailLoud {
+                    shim: shim.to_string(),
+                    target: entry.target.clone(),
+                    asked: args.join(" "),
+                    why: format!("stale shim (garbled mapping table: {e}) — run `altshim scan`"),
+                    suggestion: Some("altshim scan".to_string()),
+                }
+                .emit(),
+            };
+            if args.is_empty() {
+                FailLoud {
+                    shim: m.from.clone(),
+                    target: m.to_command.clone(),
+                    asked: format!("{} <no arguments>", m.from),
+                    why: format!("{} requires a verb", m.from),
+                    suggestion: None,
+                }
+                .emit()
+            }
+            // Two-word verbs first (`yarn global add`), then one-word.
+            let two = if args.len() >= 2 {
+                Some(format!("{} {}", args[0], args[1]))
+            } else {
+                None
+            };
+            let (mapped_to, rest): (String, &[String]) = if let Some(to) =
+                two.as_deref().and_then(|k| m.verbs.get(k))
+            {
+                (to.clone(), &args[2..])
+            } else if let Some(to) = m.verbs.get(&args[0]) {
+                (to.clone(), &args[1..])
+            } else {
+                unmapped_fail(&m, &args[0])
+            };
+            let mut final_args: Vec<String> = Vec::new();
+            if let Some(p) = &m.to_prefix {
+                final_args.push(p.clone());
+            }
+            final_args.extend(mapped_to.split(' ').map(str::to_string));
+            final_args.extend(rest.iter().cloned());
+            emit_notices(&m);
+            Ok(CommandSpec::Windows {
+                program: entry.target.clone(),
+                args: final_args,
+            })
+        }
     }
+}
+
+fn unmapped_fail(m: &Mapping, verb: &str) -> ! {
+    let listed = m.no_equivalent.iter().any(|v| v == verb);
+    FailLoud {
+        shim: m.from.clone(),
+        target: m.to_command.clone(),
+        asked: format!("{} {}", m.from, verb),
+        why: format!(
+            "{} {} has no {} equivalent{}",
+            m.from,
+            verb,
+            m.to_command,
+            if listed { "." } else { " (unmapped)" }
+        ),
+        suggestion: None,
+    }
+    .emit()
+}
+
+fn notices_path() -> PathBuf {
+    if let Some(p) = std::env::var_os("ALTSHIM_NOTICES") {
+        return PathBuf::from(p);
+    }
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("altshim").join("notices.json")
+}
+
+// Divergence notices print once per (from, target) — v1 keys on the tool pair
+// only; the stub never spawns the target just to learn its version.
+fn emit_notices(m: &Mapping) {
+    if m.divergence_notices.is_empty() {
+        return;
+    }
+    if std::env::var("ALTSHIM_QUIET").as_deref() == Ok("1") {
+        return;
+    }
+    let key = format!("{}→{}", m.from, m.to_command);
+    let path = notices_path();
+    let seen = std::fs::read_to_string(&path).unwrap_or_default();
+    if seen.split('"').any(|s| s == key) {
+        return;
+    }
+    eprintln!("[divergence-notices] {} → {}:", m.from, m.to_command);
+    for n in &m.divergence_notices {
+        eprintln!("[divergence-notices]   {n}");
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let mut entries = seen.split('"').skip(1).step_by(2).map(str::to_string).collect::<Vec<_>>();
+    entries.push(key);
+    let body = entries
+        .iter()
+        .map(|e| format!("\"{e}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let _ = std::fs::write(&path, format!("[{body}]"));
 }
 
 // Parent PATH minus our own shim dir (Volta#492 pattern).
