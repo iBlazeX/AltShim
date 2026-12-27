@@ -39,7 +39,10 @@ fn apply_writes_stub_copies_and_parsable_config() {
     std::fs::write(&stub, b"fake stub bytes").unwrap();
 
     let old_path = std::env::var("PATH").unwrap();
-    std::env::set_var("PATH", format!("{}:{}", dir.display(), empty.display()));
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths([dir.as_path(), empty.as_path()]).unwrap(),
+    );
     std::env::set_var("ALTSHIM_HOME", &home);
     std::env::set_var("ALTSHIM_STUB_EXE", &stub);
     let probes = probe(&["bun", "npm", "pnpm", "yarn", "npx", "pip", "virtualenv", "venv"]);
@@ -88,7 +91,10 @@ fn apply_without_force_never_creates_conflicted_shims() {
     std::fs::write(&stub, b"x").unwrap();
 
     let old_path = std::env::var("PATH").unwrap();
-    std::env::set_var("PATH", format!("{}:{}", dir.display(), empty.display()));
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths([dir.as_path(), empty.as_path()]).unwrap(),
+    );
     std::env::set_var("ALTSHIM_HOME", &home);
     std::env::set_var("ALTSHIM_STUB_EXE", &stub);
     let probes = probe(&["bun", "npm", "pnpm", "yarn", "npx", "pip", "virtualenv", "venv"]);
@@ -125,7 +131,10 @@ fn apply_with_force_creates_conflicted_shims() {
     std::fs::write(&stub, b"x").unwrap();
 
     let old_path = std::env::var("PATH").unwrap();
-    std::env::set_var("PATH", format!("{}:{}", dir.display(), empty.display()));
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths([dir.as_path(), empty.as_path()]).unwrap(),
+    );
     std::env::set_var("ALTSHIM_HOME", &home);
     std::env::set_var("ALTSHIM_STUB_EXE", &stub);
     let probes = probe(&["bun", "npm", "pnpm", "yarn", "npx", "pip", "virtualenv", "venv"]);
@@ -163,7 +172,10 @@ fn path_missing_report_contains_the_snippet() {
     std::fs::write(&stub, b"x").unwrap();
 
     let old_path = std::env::var("PATH").unwrap();
-    std::env::set_var("PATH", format!("{}:{}", dir.display(), empty.display()));
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths([dir.as_path(), empty.as_path()]).unwrap(),
+    );
     std::env::set_var("ALTSHIM_HOME", &home);
     std::env::set_var("ALTSHIM_STUB_EXE", &stub);
     let probes = probe(&["bun", "npm", "pnpm", "yarn", "npx", "pip", "virtualenv", "venv"]);

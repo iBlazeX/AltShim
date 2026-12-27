@@ -30,7 +30,10 @@ fn fixture_dir(tag: &str, tools: &[&str]) -> PathBuf {
 fn with_path<T>(dirs: &[&Path], f: impl FnOnce() -> T) -> T {
     let _g = ENV_LOCK.lock().unwrap();
     let old = std::env::var("PATH").unwrap_or_default();
-    std::env::set_var("PATH", dirs.iter().map(|d| d.to_str().unwrap()).collect::<Vec<_>>().join(":"));
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths(dirs.iter()).unwrap().to_str().unwrap(),
+    );
     let out = f();
     std::env::set_var("PATH", old);
     out

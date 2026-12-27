@@ -63,11 +63,7 @@ fn with_home<T>(home: &Home, path_dirs: &[&Path], f: impl FnOnce() -> T) -> T {
     std::env::set_var("ALTSHIM_USER_HOME", &home.dir);
     std::env::set_var(
         "PATH",
-        path_dirs
-            .iter()
-            .map(|d| d.to_str().unwrap())
-            .collect::<Vec<_>>()
-            .join(":"),
+        std::env::join_paths(path_dirs.iter()).unwrap().to_str().unwrap(),
     );
     std::env::remove_var("ALTSHIM_CONFIG");
     let out = f();
