@@ -1,0 +1,17 @@
+# Fixture: one entry of each kind.
+[shims.npm]
+kind = "mapped"
+target = "bun"
+domain = "js"
+table = "npm"
+
+[shims.make]
+kind = "forward"
+target = "C:\\usr\\bin\\make.exe"
+domain = "wsl"
+
+[shims.gcc]
+kind = "wsl"
+target = "gcc"
+domain = "wsl"
+extra = "/mnt"

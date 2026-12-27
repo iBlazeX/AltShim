@@ -1,3 +1,62 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Forward,
+    Mapped,
+    Wsl,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShimEntry {
+    pub kind: Kind,
+    pub target: String,
+    pub domain: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShimConfig {
+    pub shims: BTreeMap<String, ShimEntry>,
+}
+
+#[derive(Debug)]
+pub enum CommonError {
+    Io(std::io::Error),
+    Parse(String),
+}
+
+impl fmt::Display for CommonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CommonError::Io(e) => write!(f, "io error: {e}"),
+            CommonError::Parse(msg) => write!(f, "parse error: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for CommonError {}
+
+impl ShimConfig {
+    pub fn load(path: &Path) -> Result<ShimConfig, CommonError> {
+        let text = std::fs::read_to_string(path).map_err(CommonError::Io)?;
+        toml::from_str(&text).map_err(|e| CommonError::Parse(e.to_string()))
+    }
+
+    pub fn write(&self, path: &Path) -> Result<(), CommonError> {
+        let text =
+            toml::to_string_pretty(self).map_err(|e| CommonError::Parse(e.to_string()))?;
+        std::fs::write(path, text).map_err(CommonError::Io)
+    }
+}
+
 pub fn crate_identity() -> &'static str {
     env!("CARGO_PKG_NAME")
 }
