@@ -18,11 +18,7 @@ fn test_bins() -> PathBuf {
 }
 
 fn wsl_present() -> bool {
-    let out = Command::new("C:\\Windows\\System32\\wsl.exe").arg("--status").output();
-    match out {
-        Ok(o) => o.status.success(),
-        Err(_) => false,
-    }
+    common::wsl_distro_available()
 }
 
 fn make_shim(name: &str, target: &str, extra: Option<&str>) -> (PathBuf, PathBuf, PathBuf) {
