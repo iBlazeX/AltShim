@@ -1,3 +1,4 @@
+use crate::config::read_pins;
 use altshim_common::{Kind, ShimConfig};
 use std::path::PathBuf;
 
@@ -16,14 +17,7 @@ fn config_toml() -> String {
 }
 
 fn strict_enabled() -> bool {
-    #[derive(serde::Deserialize, Default)]
-    struct PinFile {
-        #[serde(default)]
-        strict: bool,
-    }
-    toml::from_str::<PinFile>(&config_toml())
-        .map(|p| p.strict)
-        .unwrap_or(false)
+    read_pins().strict
 }
 
 // First PATH hit for `name` outside the shim dir, or None.

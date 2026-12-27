@@ -52,6 +52,7 @@ fn apply_writes_stub_copies_and_parsable_config() {
         true,
         false,
         false,
+        &[],
     )
     .unwrap();
     let report = apply(&plan, false).unwrap();
@@ -100,6 +101,7 @@ fn apply_without_force_never_creates_conflicted_shims() {
         true,
         false,
         false,
+        &[],
     )
     .unwrap();
     let report = apply(&plan, false).unwrap();
@@ -136,6 +138,7 @@ fn apply_with_force_creates_conflicted_shims() {
         true,
         false,
         true,
+        &[],
     )
     .unwrap();
     let report = apply(&plan, true).unwrap();
@@ -173,6 +176,7 @@ fn path_missing_report_contains_the_snippet() {
         true,
         false,
         false,
+        &[],
     )
     .unwrap();
     let report = apply(&plan, false).unwrap();

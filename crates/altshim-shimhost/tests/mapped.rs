@@ -110,7 +110,7 @@ fn mapped_no_equivalent_verb_fails_loud_without_running() {
     assert_eq!(out.status.code(), Some(2), "stdout: {}", String::from_utf8_lossy(&out.stdout));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("no bun equivalent"), "stderr: {stderr}");
-    assert!(stderr.contains("overrides/npm.toml"), "stderr: {stderr}");
+    assert!(stderr.contains("overrides/npm/bun.toml"), "stderr: {stderr}");
     assert!(out.stdout.is_empty(), "helper must not be executed");
 }
 

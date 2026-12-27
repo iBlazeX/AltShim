@@ -39,10 +39,15 @@ impl FailLoud {
             Some(s) => eprintln!("  run natively instead:  {s}"),
             None => eprintln!("  run natively instead:  (none)"),
         }
-        eprintln!(
-            "  override this mapping: ~/.altshim/overrides/{}.toml",
-            self.shim
-        );
+        let hint = if self.target == "?" || self.target.is_empty() {
+            format!("~/.altshim/overrides/{}.toml", self.shim)
+        } else {
+            format!(
+                "~/.altshim/overrides/{}/{}.toml",
+                self.shim, self.target
+            )
+        };
+        eprintln!("  override this mapping: {hint}");
         eprintln!("  docs: see mappings/ tables shipped with altshim");
         std::process::exit(2);
     }
@@ -121,14 +126,54 @@ fn build_spec(entry: &ShimEntry, shim: &str, args: Vec<String>) -> Result<Comman
             } else {
                 None
             };
+            let strict = entry.strict.unwrap_or(false);
             let (mapped_to, rest): (String, &[String]) = if let Some(to) =
                 two.as_deref().and_then(|k| m.verbs.get(k))
             {
                 (to.clone(), &args[2..])
             } else if let Some(to) = m.verbs.get(&args[0]) {
                 (to.clone(), &args[1..])
+            } else if m.no_equivalent.contains(&args[0]) {
+                // Unmapped verb: spec §6 — fall through to the next PATH
+                // entry with the same name unless strict is set.
+                return fallthrough_or_fail(entry, shim, &m, &args, strict);
+            } else if args[0].starts_with('-') {
+                // Unmapped leading flag: pass through verbatim — the target
+                // CLI hard-errors on truly unknown ones (bun's own model).
+                let mut final_args: Vec<String> = Vec::new();
+                if let Some(p) = &m.to_prefix {
+                    final_args.push(p.clone());
+                }
+                final_args.extend(args.iter().cloned());
+                emit_notices(&m);
+                return Ok(CommandSpec::Windows {
+                    program: entry.target.clone(),
+                    args: final_args,
+                });
+            } else if m.to_prefix.is_some() {
+                // Positional-first CLI (virtualenv/venv): pass argv through
+                // with the prefix inserted — but never blindly carry a
+                // no-equivalent flag (the -c/--copies collision).
+                for a in args.iter() {
+                    if a.starts_with('-')
+                        && !m.verbs.contains_key(a)
+                        && !m.no_equivalent.contains(a)
+                    {
+                        unmapped_fail(&m, a);
+                    }
+                }
+                let mut final_args: Vec<String> = Vec::new();
+                if let Some(p) = &m.to_prefix {
+                    final_args.push(p.clone());
+                }
+                final_args.extend(args.iter().cloned());
+                emit_notices(&m);
+                return Ok(CommandSpec::Windows {
+                    program: entry.target.clone(),
+                    args: final_args,
+                });
             } else {
-                unmapped_fail(&m, &args[0])
+                return fallthrough_or_fail(entry, shim, &m, &args, strict);
             };
             let mut final_args: Vec<String> = Vec::new();
             if let Some(p) = &m.to_prefix {
@@ -142,6 +187,55 @@ fn build_spec(entry: &ShimEntry, shim: &str, args: Vec<String>) -> Result<Comman
                 args: final_args,
             })
         }
+    }
+}
+
+// Unmapped verb handling (spec §6): fall through to the next PATH entry with
+// the same name — the original argv goes to that binary verbatim — unless the
+// entry is strict; a dead end (no same-named binary) stays loud.
+fn fallthrough_or_fail(
+    _entry: &ShimEntry,
+    shim: &str,
+    m: &Mapping,
+    args: &[String],
+    strict: bool,
+) -> Result<CommandSpec, FailLoud> {
+    if strict {
+        return Err(FailLoud {
+            shim: m.from.clone(),
+            target: m.to_command.clone(),
+            asked: format!("{} {}", m.from, args[0]),
+            why: format!(
+                "{} {} has no {} equivalent{}",
+                m.from,
+                args[0],
+                m.to_command,
+                if m.no_equivalent.iter().any(|v| v == &args[0]) { "." } else { " (unmapped)" }
+            ),
+            suggestion: None,
+        });
+    }
+    let next = resolve_program(&format!("{shim}.exe"), &cleaned_path_dirs());
+    if next.is_some() {
+        emit_notices(m);
+        Ok(CommandSpec::Windows {
+            program: shim.to_string(),
+            args: args.to_vec(),
+        })
+    } else {
+        Err(FailLoud {
+            shim: m.from.clone(),
+            target: m.to_command.clone(),
+            asked: format!("{} {}", m.from, args[0]),
+            why: format!(
+                "{} {} has no {} equivalent{}",
+                m.from,
+                args[0],
+                m.to_command,
+                if m.no_equivalent.iter().any(|v| v == &args[0]) { "." } else { " (unmapped)" }
+            ),
+            suggestion: None,
+        })
     }
 }
 

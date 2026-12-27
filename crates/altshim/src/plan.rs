@@ -66,21 +66,23 @@ pub fn choose_routes(
             .map(|t| t.name.clone())
             .filter(|t| has_table(t))
             .collect();
-        // npx has no pair tables: its target set is the installed JS tools
-        // (routed as a forward shim, see build_plan).
+        // npx has no pair tables and only routes to bun (bunx): routing it to
+        // other JS tools would forward `npx pkg` to `pnpm pkg` — a mis-execution.
         if name == "npx" {
-            for t in installed.iter().map(|t| t.name.clone()) {
-                if matches!(t.as_str(), "bun" | "npm" | "pnpm" | "yarn") && !candidates.contains(&t)
-                {
-                    candidates.push(t);
-                }
-            }
+            candidates = if installed.iter().any(|t| t.name == "bun") {
+                vec!["bun".to_string()]
+            } else {
+                Vec::new()
+            };
         }
-        let chosen = if let Some(pin) = pins.get(name).filter(|p| has_table(p) || name == "npx") {
+        let npx_ok = |t: &str| name == "npx" && t == "bun";
+        let chosen = if let Some(pin) =
+            pins.get(name).filter(|p| has_table(p) || npx_ok(p))
+        {
             Some(pin.clone())
         } else if let Some(to) = to_flag
             .filter(|t| installed.iter().any(|i| i.name == *t))
-            .filter(|t| has_table(t) || name == "npx")
+            .filter(|t| has_table(t) || npx_ok(t))
         {
             Some(to.to_string())
         } else if candidates.len() == 1 {
@@ -109,6 +111,7 @@ pub fn build_plan(
     path_missing: bool,
     wsl_available: bool,
     force: bool,
+    wsl_tools: &[String],
 ) -> Result<ScanPlan, RouteError> {
     let mut conflicts = Vec::new();
     let mut missing = Vec::new();
@@ -130,11 +133,29 @@ pub fn build_plan(
     let routes = choose_routes(&missing, &installed, tables, pins, to_flag)?;
     let mut create = Vec::new();
     let mut skipped = Vec::new();
+    // WSL domain (spec §5): tools discovered in the default distro become
+    // wsl-kind shims; the automount root is cached per entry (default /mnt).
+    for t in wsl_tools {
+        if shim_names.contains(&t.as_str()) {
+            create.push(CreateEntry {
+                name: t.clone(),
+                entry: ShimEntry {
+                    kind: Kind::Wsl,
+                    target: t.clone(),
+                    domain: "wsl".into(),
+                    table: None,
+                    extra: None,
+                    strict: None,
+                },
+            });
+        }
+    }
     for name in missing {
         if let Some(target) = routes.get(&name) {
             let entry = if name == "npx" {
-                // npx is a passthrough shim: bunx for bun, else the target CLI
-                // itself (pnpm/yarn dlx, npm exec). No verb table applies.
+                // npx is a passthrough shim; only bun (bunx) is routed —
+                // other targets would need dlx/exec insertion, which v1 does
+                // not implement (ruling: npx routes only to bun).
                 let tgt = if target == "bun" { "bunx".to_string() } else { target.clone() };
                 ShimEntry {
                     kind: Kind::Forward,
@@ -142,6 +163,7 @@ pub fn build_plan(
                     domain: "js".into(),
                     table: None,
                     extra: None,
+                    strict: None,
                 }
             } else {
                 let table = &tables[&(name.clone(), target.clone())];
@@ -151,6 +173,7 @@ pub fn build_plan(
                     domain: "js".into(),
                     table: Some(table.raw.clone()),
                     extra: None,
+                    strict: None,
                 }
             };
             create.push(CreateEntry {
@@ -160,7 +183,9 @@ pub fn build_plan(
         } else {
             let installed_names: Vec<String> =
                 probes.iter().filter(|p| p.path.is_some()).map(|p| p.name.clone()).collect();
-            let why = if installed_names.is_empty() {
+            let why = if name == "npx" {
+                "npx routes only to bun (bunx); install bun or add ~/.altshim/overrides/npx/<target>.toml".to_string()
+            } else if installed_names.is_empty() {
                 format!("no installed alternative for {name}")
             } else {
                 format!(

@@ -20,6 +20,9 @@ pub struct ShimEntry {
     pub table: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra: Option<String>,
+    // strict = true disables the unmapped-verb PATH fallthrough (spec §6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strict: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -54,7 +57,15 @@ impl ShimConfig {
     pub fn write(&self, path: &Path) -> Result<(), CommonError> {
         let text =
             toml::to_string_pretty(self).map_err(|e| CommonError::Parse(e.to_string()))?;
-        std::fs::write(path, text).map_err(CommonError::Io)
+        // Atomic-ish replace: write a sibling temp file, then rename over the
+        // target so a crash never leaves a garbled shims.toml (every stub
+        // invocation reads it).
+        let tmp = path.with_extension("toml.tmp");
+        std::fs::write(&tmp, text).map_err(CommonError::Io)?;
+        if path.exists() {
+            std::fs::remove_file(path).map_err(CommonError::Io)?;
+        }
+        std::fs::rename(&tmp, path).map_err(CommonError::Io)
     }
 }
 

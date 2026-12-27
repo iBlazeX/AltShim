@@ -8,9 +8,25 @@ pub struct ToolProbe {
     pub version: Option<String>,
 }
 
+// The shim home (ALTSHIM_HOME or %LOCALAPPDATA%\altshim): its shims dir holds
+// our own copies, which must never count as installed tools (re-scan) and
+// must never mask a real install earlier on PATH.
+fn shim_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("ALTSHIM_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("altshim"))
+        })?;
+    Some(base.join("shims"))
+}
+
 fn find_on_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
+    let skip = shim_dir();
     for dir in std::env::split_paths(&path) {
+        if skip.as_ref().map(|s| s == &dir).unwrap_or(false) {
+            continue;
+        }
         for cand in [format!("{name}.exe"), name.to_string()] {
             let p = dir.join(cand);
             if p.is_file() {

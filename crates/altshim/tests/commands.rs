@@ -15,6 +15,7 @@ fn entry(kind: Kind, target: &str, domain: &str) -> ShimEntry {
         domain: domain.into(),
         table: None,
         extra: None,
+        strict: None,
     }
 }
 
@@ -56,8 +57,10 @@ fn with_home<T>(home: &Home, path_dirs: &[&Path], f: impl FnOnce() -> T) -> T {
     let _g = ENV_LOCK.lock().unwrap();
     let old_path = std::env::var("PATH").unwrap_or_default();
     let old_home = std::env::var("ALTSHIM_HOME").ok();
+    let old_user = std::env::var("ALTSHIM_USER_HOME").ok();
     let old_cfg = std::env::var("ALTSHIM_CONFIG").ok();
     std::env::set_var("ALTSHIM_HOME", &home.dir);
+    std::env::set_var("ALTSHIM_USER_HOME", &home.dir);
     std::env::set_var(
         "PATH",
         path_dirs
@@ -72,6 +75,10 @@ fn with_home<T>(home: &Home, path_dirs: &[&Path], f: impl FnOnce() -> T) -> T {
     match old_home {
         Some(h) => std::env::set_var("ALTSHIM_HOME", h),
         None => std::env::remove_var("ALTSHIM_HOME"),
+    }
+    match old_user {
+        Some(h) => std::env::set_var("ALTSHIM_USER_HOME", h),
+        None => std::env::remove_var("ALTSHIM_USER_HOME"),
     }
     match old_cfg {
         Some(c) => std::env::set_var("ALTSHIM_CONFIG", c),
@@ -112,7 +119,8 @@ fn status_lists_target_shadow_and_wsl_note() {
 fn status_shows_strict_when_pinned() {
     let home = Home::new("status-strict");
     home.write_config("[shims.npm]\nkind = \"mapped\"\ntarget = \"bun\"\ndomain = \"js\"\n");
-    std::fs::write(home.dir.join("config.toml"), "strict = true\n").unwrap();
+    std::fs::create_dir_all(home.dir.join(".altshim")).unwrap();
+    std::fs::write(home.dir.join(".altshim/config.toml"), "strict = true\n").unwrap();
     let text = with_home(&home, &[], || status());
     assert!(text.contains("strict: on"), "{text}");
 }
@@ -136,13 +144,8 @@ fn remove_deletes_exactly_its_pair() {
 
 #[test]
 fn disable_makes_stub_refuse_and_enable_restores() {
-    // The stub logic is cross-platform: use the workspace-built stub binary
-    // (or ALTSHIM_STUB_EXE on hosts where the layout differs).
-    let stub = std::env::var_os("ALTSHIM_STUB_EXE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/altshim-shimhost")
-        });
+    // The stub logic is cross-platform: Home.stub resolves the workspace-built
+    // stub binary (ALTSHIM_STUB_EXE overrides on hosts where the layout differs).
     let home = Home::new("disable");
     home.write_config(
         "[shims.npm]\nkind = \"forward\"\ntarget = \"/bin/echo\"\ndomain = \"js\"\n",

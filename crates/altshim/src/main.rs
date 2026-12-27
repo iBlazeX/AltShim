@@ -1,14 +1,12 @@
 use altshim::apply::apply;
+use altshim::config::{load_tables, read_pins};
 use altshim::detect::{probe, wsl_probe};
 use altshim::plan::build_plan;
-use altshim_common::{load_mappings, ShimConfig};
-use std::collections::BTreeMap;
 use std::path::PathBuf;
-
-mod embedded_tables;
 
 const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
 const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
+const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
 
 fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
@@ -20,18 +18,6 @@ fn home_dir() -> PathBuf {
     base.join("altshim")
 }
 
-fn tables() -> BTreeMap<(String, String), altshim_common::Mapping> {
-    let mut t = embedded_tables::shipped();
-    // user overrides (user file fully replaces the shipped pair)
-    let overrides = home_dir().join("overrides");
-    if let Ok(o) = load_mappings(PathBuf::from("/nonexistent").as_path(), &overrides) {
-        for (k, v) in o {
-            t.insert(k, v);
-        }
-    }
-    t
-}
-
 fn usage() -> ! {
     eprintln!("usage: altshim scan [--apply] [--force] [--to <tool>] [--domain wsl]\n       altshim status\n       altshim remove <name>\n       altshim enable|disable <domain>");
     std::process::exit(2);
@@ -41,6 +27,33 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("scan") => scan(&args[1..]),
+        Some("status") => print!("{}", altshim::status::status()),
+        Some("remove") => match args.get(1) {
+            Some(n) => match altshim::status::remove(n) {
+                Ok(()) => println!("removed {n}"),
+                Err(e) => {
+                    eprintln!("altshim: remove failed: {e}");
+                    std::process::exit(1);
+                }
+            },
+            None => usage(),
+        },
+        Some("enable") | Some("disable") => {
+            let enabled = args[0] == "enable";
+            match args.get(1) {
+                Some(d) => match altshim::status::set_domain_enabled(d, enabled) {
+                    Ok(n) => println!(
+                        "{n} shim(s) in domain {d} {}",
+                        if enabled { "enabled" } else { "disabled" }
+                    ),
+                    Err(e) => {
+                        eprintln!("altshim: failed: {e}");
+                        std::process::exit(1);
+                    }
+                },
+                None => usage(),
+            }
+        }
         _ => usage(),
     }
 }
@@ -77,16 +90,11 @@ fn scan(args: &[String]) {
     names.extend_from_slice(PY_NAMES);
     let mut probes = probe(&names);
     let mut wsl_available = false;
+    let mut wsl_tools: Vec<String> = Vec::new();
     if wsl_domain {
-        if let Some(w) = wsl_probe(&["gcc", "make", "python3"]) {
+        if let Some(w) = wsl_probe(WSL_NAMES) {
             wsl_available = true;
-            for t in w {
-                probes.push(altshim::detect::ToolProbe {
-                    name: t.name,
-                    path: None,
-                    version: None,
-                });
-            }
+            wsl_tools = w.iter().map(|t| t.name.clone()).collect();
         }
     }
 
@@ -95,19 +103,19 @@ fn scan(args: &[String]) {
     let mut shim_names: Vec<&str> = JS_NAMES.to_vec();
     shim_names.extend_from_slice(PY_NAMES);
     if wsl_domain {
-        shim_names.push("gcc");
-        shim_names.push("make");
-        shim_names.push("python3");
+        shim_names.extend_from_slice(WSL_NAMES);
     }
+    let pins = read_pins();
     let plan = match build_plan(
         &probes,
         &shim_names,
-        &tables(),
-        &read_pins(),
+        &load_tables(),
+        &pins.route,
         to_flag.as_deref(),
         !shim_dir_on_path,
         wsl_available,
         force,
+        &wsl_tools,
     ) {
         Ok(p) => p,
         Err(e) => {
@@ -115,8 +123,18 @@ fn scan(args: &[String]) {
             std::process::exit(2);
         }
     };
+    // strict = true (user config) disables the stub's fallthrough per entry.
+    let mut plan = plan;
+    if pins.strict {
+        for c in plan.create.iter_mut() {
+            c.entry.strict = Some(true);
+        }
+    }
 
-    println!("altshim scan ({}):", if do_apply { "apply" } else { "dry run — use --apply to write" });
+    println!(
+        "altshim scan ({}):",
+        if do_apply { "apply" } else { "dry run — use --apply to write" }
+    );
     for c in &plan.create {
         println!("  create {} → {} ({})", c.name, c.entry.target, kind_name(&c.entry));
     }
@@ -154,15 +172,4 @@ fn kind_name(e: &altshim_common::ShimEntry) -> &'static str {
         altshim_common::Kind::Mapped => "mapped",
         altshim_common::Kind::Wsl => "wsl",
     }
-}
-
-fn read_pins() -> BTreeMap<String, String> {
-    let cfg = home_dir().join("config.toml");
-    let text = std::fs::read_to_string(cfg).unwrap_or_default();
-    #[derive(serde::Deserialize)]
-    struct PinFile {
-        #[serde(default)]
-        route: BTreeMap<String, String>,
-    }
-    toml::from_str::<PinFile>(&text).map(|p| p.route).unwrap_or_default()
 }
