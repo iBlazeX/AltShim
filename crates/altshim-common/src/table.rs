@@ -11,6 +11,9 @@ pub struct Mapping {
     pub verbs: BTreeMap<String, String>,
     pub no_equivalent: Vec<String>,
     pub divergence_notices: Vec<String>,
+    // The table's own TOML text: the CLI embeds it into shims.toml entries so
+    // the stub stays self-contained (design §2).
+    pub raw: String,
 }
 
 // TOML file shape (design §4): [from] name, [to] command/prefix,
@@ -75,6 +78,7 @@ impl Mapping {
             verbs: raw.verbs,
             no_equivalent: raw.no_equivalent.verbs,
             divergence_notices: raw.divergence_notices.notes,
+            raw: toml_str.to_string(),
         })
     }
 }

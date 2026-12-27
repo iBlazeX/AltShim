@@ -1,0 +1,179 @@
+use crate::detect::ToolProbe;
+use altshim_common::{Kind, Mapping, ShimEntry};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::PathBuf;
+
+#[derive(Debug)]
+pub enum RouteError {
+    Ambiguous { name: String, choices: Vec<String> },
+}
+
+impl fmt::Display for RouteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RouteError::Ambiguous { name, choices } => write!(
+                f,
+                "ambiguous route for {name}: multiple alternatives installed ({}); pick one with --to <tool> or pin it in ~/.altshim/config.toml",
+                choices.join(", ")
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct CreateEntry {
+    pub name: String,
+    pub entry: ShimEntry,
+}
+
+#[derive(Debug, Clone)]
+pub struct Conflict {
+    pub name: String,
+    pub at: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct Skip {
+    pub name: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ScanPlan {
+    pub create: Vec<CreateEntry>,
+    pub conflicts: Vec<Conflict>,
+    pub skipped: Vec<Skip>,
+    pub path_missing: bool,
+    pub wsl_available: bool,
+}
+
+// Design §6 rule 2: pin wins → --to wins → single candidate auto-routes →
+// multiple candidates → Ambiguous → zero usable candidates → not routed
+// (build_plan turns that into a Skip).
+pub fn choose_routes(
+    missing: &[String],
+    installed: &[ToolProbe],
+    tables: &BTreeMap<(String, String), Mapping>,
+    pins: &BTreeMap<String, String>,
+    to_flag: Option<&str>,
+) -> Result<BTreeMap<String, String>, RouteError> {
+    let mut routes = BTreeMap::new();
+    for name in missing {
+        let has_table = |t: &str| tables.contains_key(&(name.clone(), t.to_string()));
+        let mut candidates: Vec<String> = installed
+            .iter()
+            .map(|t| t.name.clone())
+            .filter(|t| has_table(t))
+            .collect();
+        // npx has no pair tables: its target set is the installed JS tools
+        // (routed as a forward shim, see build_plan).
+        if name == "npx" {
+            for t in installed.iter().map(|t| t.name.clone()) {
+                if matches!(t.as_str(), "bun" | "npm" | "pnpm" | "yarn") && !candidates.contains(&t)
+                {
+                    candidates.push(t);
+                }
+            }
+        }
+        let chosen = if let Some(pin) = pins.get(name).filter(|p| has_table(p) || name == "npx") {
+            Some(pin.clone())
+        } else if let Some(to) = to_flag
+            .filter(|t| installed.iter().any(|i| i.name == *t))
+            .filter(|t| has_table(t) || name == "npx")
+        {
+            Some(to.to_string())
+        } else if candidates.len() == 1 {
+            Some(candidates[0].clone())
+        } else if candidates.is_empty() {
+            None
+        } else {
+            return Err(RouteError::Ambiguous {
+                name: name.clone(),
+                choices: candidates,
+            });
+        };
+        if let Some(c) = chosen {
+            routes.insert(name.clone(), c);
+        }
+    }
+    Ok(routes)
+}
+
+pub fn build_plan(
+    probes: &[ToolProbe],
+    shim_names: &[&str],
+    tables: &BTreeMap<(String, String), Mapping>,
+    pins: &BTreeMap<String, String>,
+    to_flag: Option<&str>,
+    path_missing: bool,
+    wsl_available: bool,
+) -> Result<ScanPlan, RouteError> {
+    let mut conflicts = Vec::new();
+    let mut missing = Vec::new();
+    for p in probes {
+        if !shim_names.contains(&p.name.as_str()) {
+            continue; // alternative tools (bun, uv, …) are candidates, never shims
+        }
+        match &p.path {
+            Some(at) => conflicts.push(Conflict {
+                name: p.name.clone(),
+                at: at.clone(),
+            }),
+            None => missing.push(p.name.clone()),
+        }
+    }
+    let installed: Vec<ToolProbe> =
+        probes.iter().filter(|p| p.path.is_some()).cloned().collect();
+    let routes = choose_routes(&missing, &installed, tables, pins, to_flag)?;
+    let mut create = Vec::new();
+    let mut skipped = Vec::new();
+    for name in missing {
+        if let Some(target) = routes.get(&name) {
+            let entry = if name == "npx" {
+                // npx is a passthrough shim: bunx for bun, else the target CLI
+                // itself (pnpm/yarn dlx, npm exec). No verb table applies.
+                let tgt = if target == "bun" { "bunx".to_string() } else { target.clone() };
+                ShimEntry {
+                    kind: Kind::Forward,
+                    target: tgt,
+                    domain: "js".into(),
+                    table: None,
+                    extra: None,
+                }
+            } else {
+                let table = &tables[&(name.clone(), target.clone())];
+                ShimEntry {
+                    kind: Kind::Mapped,
+                    target: target.clone(),
+                    domain: "js".into(),
+                    table: Some(table.raw.clone()),
+                    extra: None,
+                }
+            };
+            create.push(CreateEntry {
+                name: name.clone(),
+                entry,
+            });
+        } else {
+            let installed_names: Vec<String> =
+                probes.iter().filter(|p| p.path.is_some()).map(|p| p.name.clone()).collect();
+            let why = if installed_names.is_empty() {
+                format!("no installed alternative for {name}")
+            } else {
+                format!(
+                    "no mapping for {name} → {} (add ~/.altshim/overrides/{name}/<target>.toml)",
+                    installed_names.join(", ")
+                )
+            };
+            skipped.push(Skip { name: name.clone(), why });
+        }
+    }
+    Ok(ScanPlan {
+        create,
+        conflicts,
+        skipped,
+        path_missing,
+        wsl_available,
+    })
+}
