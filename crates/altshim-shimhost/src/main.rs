@@ -395,6 +395,16 @@ fn main() {
         }
         .emit(),
     };
+    if let Some(domain) = entry.domain.strip_prefix("disabled:") {
+        FailLoud {
+            shim: name.clone(),
+            target: entry.target.clone(),
+            asked: "<any invocation>".into(),
+            why: format!("domain disabled — altshim enable {domain}"),
+            suggestion: Some(format!("altshim enable {domain}")),
+        }
+        .emit();
+    }
 
     // `--verbose` (first arg): print the exact final command line, still run.
     let mut args: Vec<String> = std::env::args().skip(1).collect();
