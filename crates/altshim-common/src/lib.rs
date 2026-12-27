@@ -22,8 +22,9 @@ pub struct ShimEntry {
     pub extra: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ShimConfig {
+    #[serde(default)]
     pub shims: BTreeMap<String, ShimEntry>,
 }
 

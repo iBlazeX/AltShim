@@ -120,7 +120,7 @@ fn build_plan_bun_only_creates_js_entries_and_no_conflicts() {
     let empty = fixture_dir("plan-bun-empty", &[]);
     with_path(&[dir.as_path(), empty.as_path()], || {
         let probes = probe(&["bun", "npm", "pnpm", "yarn", "npx"]);
-        let plan = build_plan(&probes, &["npm", "pnpm", "yarn", "npx"], &tables, &BTreeMap::new(), None, true, false).unwrap();
+        let plan = build_plan(&probes, &["npm", "pnpm", "yarn", "npx"], &tables, &BTreeMap::new(), None, true, false, false).unwrap();
         assert!(plan.conflicts.is_empty());
         assert!(plan.skipped.is_empty(), "skips: {:?}", plan.skipped);
         let mut created: BTreeSet<&str> = plan.create.iter().map(|c| c.entry.target.as_str()).collect();
@@ -154,7 +154,7 @@ fn build_plan_reports_conflicts_for_installed_tools() {
     let empty = fixture_dir("plan-conflict-empty", &[]);
     with_path(&[dir.as_path(), empty.as_path()], || {
         let probes = probe(&["bun", "npm", "pnpm", "yarn", "npx"]);
-        let plan = build_plan(&probes, &["npm", "pnpm", "yarn", "npx"], &tables, &BTreeMap::new(), Some("bun"), true, false).unwrap();
+        let plan = build_plan(&probes, &["npm", "pnpm", "yarn", "npx"], &tables, &BTreeMap::new(), Some("bun"), true, false, false).unwrap();
         assert_eq!(plan.conflicts.len(), 1);
         assert_eq!(plan.conflicts[0].name, "npm");
         assert!(plan.conflicts[0].at.to_string_lossy().contains("npm"));
@@ -170,7 +170,7 @@ fn build_plan_skips_pairs_without_tables_with_hint() {
     let empty = fixture_dir("plan-notable-empty", &[]);
     with_path(&[dir.as_path(), empty.as_path()], || {
         let probes = probe(&["toto", "npm", "pnpm", "yarn", "npx"]);
-        let plan = build_plan(&probes, &["npm", "pnpm", "yarn", "npx"], &tables, &BTreeMap::new(), None, true, false).unwrap();
+        let plan = build_plan(&probes, &["npm", "pnpm", "yarn", "npx"], &tables, &BTreeMap::new(), None, true, false, false).unwrap();
         assert!(plan.create.is_empty());
         assert_eq!(plan.skipped.len(), 4);
         for s in &plan.skipped {

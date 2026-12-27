@@ -108,6 +108,7 @@ pub fn build_plan(
     to_flag: Option<&str>,
     path_missing: bool,
     wsl_available: bool,
+    force: bool,
 ) -> Result<ScanPlan, RouteError> {
     let mut conflicts = Vec::new();
     let mut missing = Vec::new();
@@ -116,11 +117,12 @@ pub fn build_plan(
             continue; // alternative tools (bun, uv, …) are candidates, never shims
         }
         match &p.path {
-            Some(at) => conflicts.push(Conflict {
+            Some(at) if !force => conflicts.push(Conflict {
                 name: p.name.clone(),
                 at: at.clone(),
             }),
-            None => missing.push(p.name.clone()),
+            // --force: a conflicted name is routed and shimmed anyway
+            _ => missing.push(p.name.clone()),
         }
     }
     let installed: Vec<ToolProbe> =
