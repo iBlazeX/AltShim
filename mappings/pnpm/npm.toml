@@ -1,0 +1,31 @@
+# pnpm -> npm.
+[from]
+name = "pnpm"
+
+[to]
+command = "npm"
+
+[verbs]
+install = "install"
+add = "install"
+remove = "uninstall"
+update = "update"
+ci = "ci"
+run = "run"
+test = "test"
+exec = "exec"
+dlx = "exec"
+ls = "ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+
+[no-equivalent]
+verbs = ["store"]
+
+[divergence-notices]
+notes = [
+  "pnpm.* settings in package.json are ignored by npm",
+  "npm reads .npmrc; pnpm's config sources differ",
+]

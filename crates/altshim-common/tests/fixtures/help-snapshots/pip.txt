@@ -1,0 +1,10 @@
+# uv pip subcommands (uv 0.13.x `uv pip --help`)
+check
+compile
+freeze
+install
+list
+show
+sync
+tree
+uninstall

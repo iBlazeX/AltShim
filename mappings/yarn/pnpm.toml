@@ -1,0 +1,30 @@
+# yarn -> pnpm.
+[from]
+name = "yarn"
+
+[to]
+command = "pnpm"
+
+[verbs]
+install = "install"
+add = "add"
+remove = "remove"
+upgrade = "update"
+run = "run"
+test = "test"
+exec = "exec"
+dlx = "dlx"
+list = "ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+ci = "install"
+
+[no-equivalent]
+verbs = ["global", "config"]
+
+[divergence-notices]
+notes = [
+  "yarn classic (1.x) and berry (2+) have different flag syntax; check your installed version",
+]

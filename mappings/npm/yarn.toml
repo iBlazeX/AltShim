@@ -1,0 +1,28 @@
+# npm -> yarn.
+[from]
+name = "npm"
+
+[to]
+command = "yarn"
+
+[verbs]
+install = "install"
+ci = "install --frozen-lockfile"
+uninstall = "remove"
+update = "upgrade"
+run = "run"
+test = "test"
+exec = "exec"
+ls = "list"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+
+[no-equivalent]
+verbs = ["config", "token", "team", "org", "access", "dist-tag", "deprecate", "view"]
+
+[divergence-notices]
+notes = [
+  "yarn classic (1.x) and berry (2+) have different flag syntax; check your installed version",
+]

@@ -1,0 +1,29 @@
+# pip -> uv pip (uniform prefix map; flags pass through). Divergences per uv's
+# compatibility page are surfaced as once-notices.
+[from]
+name = "pip"
+
+[to]
+command = "uv"
+prefix = "pip"
+
+[verbs]
+install = "install"
+uninstall = "uninstall"
+freeze = "freeze"
+list = "list"
+show = "show"
+check = "check"
+compile = "compile"
+sync = "sync"
+tree = "tree"
+
+[no-equivalent]
+verbs = ["download", "wheel", "hash", "search", "config", "cache"]
+
+[divergence-notices]
+notes = [
+  "uv does not read pip.conf or PIP_INDEX_URL; configure indexes via --index-url or UV_INDEX_URL",
+  "multi-index strategy differs: uv tries indexes in order, pip combines candidate sets",
+  "uv pip list prints PEP-503-normalized names; output parsers may break",
+]

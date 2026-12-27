@@ -1,0 +1,29 @@
+# yarn -> yarn (identity). Inert escape hatch; see mappings/npm/npm.toml.
+[from]
+name = "yarn"
+
+[to]
+command = "yarn"
+
+[verbs]
+install = "install"
+add = "add"
+remove = "remove"
+upgrade = "upgrade"
+global = "global"
+run = "run"
+test = "test"
+exec = "exec"
+dlx = "dlx"
+list = "list"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+config = "config"
+
+[no-equivalent]
+verbs = []
+
+[divergence-notices]
+notes = []

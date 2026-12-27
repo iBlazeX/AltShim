@@ -1,0 +1,32 @@
+# npm -> bun. Bun natively translates npm install-family flags; we map verbs
+# only and pass flags through verbatim.
+[from]
+name = "npm"
+
+[to]
+command = "bun"
+
+[verbs]
+install = "install"
+ci = "ci"
+uninstall = "remove"
+update = "update"
+run = "run"
+test = "run test"
+exec = "x"
+ls = "pm ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+view = "info"
+
+[no-equivalent]
+verbs = ["config", "token", "team", "org", "access", "dist-tag", "deprecate"]
+
+[divergence-notices]
+notes = [
+  "bun skips dependency lifecycle scripts unless trustedDependencies is set",
+  "commit bun.lock; package-lock.json is migrated in memory only",
+  "--production implies --frozen-lockfile",
+]

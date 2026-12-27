@@ -1,0 +1,30 @@
+# yarn -> npm.
+[from]
+name = "yarn"
+
+[to]
+command = "npm"
+
+[verbs]
+install = "install"
+add = "install"
+remove = "uninstall"
+upgrade = "update"
+run = "run"
+test = "test"
+exec = "exec"
+dlx = "exec"
+list = "ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+ci = "ci"
+
+[no-equivalent]
+verbs = ["config", "token", "team", "org", "access", "dist-tag", "deprecate", "global"]
+
+[divergence-notices]
+notes = [
+  "yarn classic (1.x) and berry (2+) have different flag syntax; check your installed version",
+]

@@ -1,0 +1,36 @@
+# npm -> npm (identity). Inert escape hatch: scan never auto-creates it (the
+# collision rule blocks shimming an installed tool); exists so the 4x4 JS grid
+# is complete and a user pin route = { npm = "npm" } is expressible.
+[from]
+name = "npm"
+
+[to]
+command = "npm"
+
+[verbs]
+install = "install"
+ci = "ci"
+uninstall = "uninstall"
+update = "update"
+run = "run"
+test = "test"
+exec = "exec"
+ls = "ls"
+config = "config"
+token = "token"
+team = "team"
+org = "org"
+access = "access"
+dist-tag = "dist-tag"
+deprecate = "deprecate"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+view = "view"
+
+[no-equivalent]
+verbs = []
+
+[divergence-notices]
+notes = []

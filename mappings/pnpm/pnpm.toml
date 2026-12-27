@@ -1,0 +1,30 @@
+# pnpm -> pnpm (identity). Inert escape hatch; see mappings/npm/npm.toml.
+[from]
+name = "pnpm"
+
+[to]
+command = "pnpm"
+
+[verbs]
+install = "install"
+add = "add"
+remove = "remove"
+update = "update"
+ci = "ci"
+run = "run"
+test = "test"
+exec = "exec"
+dlx = "dlx"
+ls = "ls"
+store = "store"
+config = "config"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+
+[no-equivalent]
+verbs = []
+
+[divergence-notices]
+notes = []

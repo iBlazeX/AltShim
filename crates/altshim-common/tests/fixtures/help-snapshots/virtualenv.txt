@@ -1,0 +1,19 @@
+# virtualenv flags (virtualenv 20.x --help)
+--activators
+-c
+--clear
+--copies
+--no-download
+--no-periodic-update
+--no-setuptools
+--no-vcs-ignore
+--no-wheels
+-p
+--prompt
+--python
+--seed
+--setuptools
+--symlink-app-data
+--system-site-packages
+--upgrade-deps
+--wheel

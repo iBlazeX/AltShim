@@ -1,0 +1,8 @@
+# uv venv flags (uv 0.13.x `uv venv --help`)
+--allow-existing
+--clear
+--prompt
+--python
+-p
+--seed
+--system-site-packages

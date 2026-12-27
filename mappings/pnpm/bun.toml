@@ -1,0 +1,34 @@
+# pnpm -> bun. Research: add/remove/update pass through, dlx -> bunx (x),
+# --filter passes natively; store has no equivalent.
+[from]
+name = "pnpm"
+
+[to]
+command = "bun"
+
+[verbs]
+install = "install"
+add = "add"
+remove = "remove"
+uninstall = "remove"
+update = "update"
+ci = "ci"
+run = "run"
+test = "test"
+exec = "x"
+dlx = "x"
+ls = "pm ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+
+[no-equivalent]
+verbs = ["store", "config", "token", "team", "org", "access", "dist-tag", "deprecate"]
+
+[divergence-notices]
+notes = [
+  "bun skips dependency lifecycle scripts unless trustedDependencies is set",
+  "commit bun.lock; pnpm-lock.yaml is migrated in memory only",
+  "--filter passes through natively",
+]
