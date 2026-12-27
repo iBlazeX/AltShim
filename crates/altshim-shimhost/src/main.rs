@@ -155,10 +155,10 @@ fn build_spec(entry: &ShimEntry, shim: &str, args: Vec<String>) -> Result<Comman
                 // with the prefix inserted — but never blindly carry a
                 // no-equivalent flag (the -c/--copies collision).
                 for a in args.iter() {
-                    if a.starts_with('-')
-                        && !m.verbs.contains_key(a)
-                        && !m.no_equivalent.contains(a)
-                    {
+                    // C4 ruling: in a positional run only explicitly mapped
+                    // flags may pass through — no-equivalent flags (-c) and
+                    // unknown flags would silently change meaning.
+                    if a.starts_with('-') && !m.verbs.contains_key(a) {
                         unmapped_fail(&m, a);
                     }
                 }
