@@ -1,0 +1,16 @@
+# User override: npm -> bun. Replaces the shipped pair file entirely.
+[from]
+name = "npm"
+
+[to]
+command = "bun"
+
+[verbs]
+install = "install"
+uninstall = "user-value"
+
+[no-equivalent]
+verbs = []
+
+[divergence-notices]
+notes = []

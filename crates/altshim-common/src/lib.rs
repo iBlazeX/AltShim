@@ -57,6 +57,10 @@ impl ShimConfig {
     }
 }
 
+pub mod table;
+
+pub use table::{load_mappings, Mapping};
+
 pub fn crate_identity() -> &'static str {
     env!("CARGO_PKG_NAME")
 }

@@ -1,0 +1,26 @@
+# Shipped table: npm -> bun (verbatim from design.md §4).
+[from]
+name = "npm"
+
+[to]
+command = "bun"
+
+[verbs]
+install = "install"        # bun also accepts npm flags natively
+ci      = "ci"
+uninstall = "remove"
+update  = "update"
+run     = "run"
+test    = "run test"       # expands to `bun run test`
+exec    = "x"
+npx-sub = "bunx"           # npx is its own shim, not a verb here
+ls      = "pm ls"
+
+[no-equivalent]              # fail loudly, with suggestion
+verbs = ["config", "token", "team", "org", "access", "dist-tag", "deprecate"]
+
+[divergence-notices]         # printed once per version, ALTSHIM_QUIET=1 silences
+notes = [
+  "bun skips dependency lifecycle scripts unless trustedDependencies is set",
+  "commit bun.lock; package-lock.json is migrated in memory only",
+]
