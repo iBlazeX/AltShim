@@ -1,0 +1,26 @@
+# virtualenv -> uv venv. Shorthands are EXPANDED, never passed blindly:
+# virtualenv -c means --copies, uv venv -c means --clear (verified collision).
+[from]
+name = "virtualenv"
+
+[to]
+command = "uv"
+prefix = "venv"
+
+[verbs]
+--python = "--python"
+-p = "--python"
+--system-site-packages = "--system-site-packages"
+--clear = "--clear"
+--prompt = "--prompt"
+--seed = "--seed"
+
+[no-equivalent]
+verbs = ["-c", "--copies", "--symlink-app-data", "--no-download", "--activators", "--setuptools", "--wheel", "--pip"]
+
+[divergence-notices]
+notes = [
+  "-c means --copies in virtualenv but --clear in uv venv; altshim fails loudly instead of passing it blindly",
+  "uv's --seed installs its own bundled pip, not setuptools/wheel pins",
+  "uv's own commands ignore system site packages even with --system-site-packages",
+]

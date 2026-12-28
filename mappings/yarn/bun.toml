@@ -1,0 +1,34 @@
+# yarn -> bun. Research: `global add` -> `add -g` (two-word verb), dlx -> x,
+# store has no equivalent.
+[from]
+name = "yarn"
+
+[to]
+command = "bun"
+
+[verbs]
+install = "install"
+add = "add"
+remove = "remove"
+"global add" = "add -g"
+upgrade = "update"
+run = "run"
+test = "test"
+exec = "x"
+dlx = "x"
+list = "pm ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+ci = "ci"
+
+[no-equivalent]
+verbs = ["config", "token", "team", "org", "access", "dist-tag", "deprecate", "global"]
+
+[divergence-notices]
+notes = [
+  "bun skips dependency lifecycle scripts unless trustedDependencies is set",
+  "commit bun.lock; yarn.lock is migrated in memory only",
+  "`global` is only supported for `global add`; other global verbs fail loudly",
+]

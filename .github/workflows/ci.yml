@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --workspace
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --workspace
+      - name: Let Defender release freshly-built exes
+        run: Start-Sleep -Seconds 5
+      - name: Point tests at the built binaries
+        run: |
+          "ALTSHIM_TEST_BINS=$env:GITHUB_WORKSPACE\target\debug" >> $env:GITHUB_ENV
+          "ALTSHIM_STUB_EXE=$env:GITHUB_WORKSPACE\target\debug\altshim-shimhost.exe" >> $env:GITHUB_ENV
+      - run: cargo test --workspace
+      - name: Release build (MSVC smoke)
+        run: cargo build --release

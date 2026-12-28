@@ -1,0 +1,22 @@
+# venv -> uv venv (same target table as virtualenv, adapted to venv's flags).
+[from]
+name = "venv"
+
+[to]
+command = "uv"
+prefix = "venv"
+
+[verbs]
+--python = "--python"
+-p = "--python"
+--system-site-packages = "--system-site-packages"
+--clear = "--clear"
+--prompt = "--prompt"
+
+[no-equivalent]
+verbs = ["--copies", "--symlinks", "--upgrade-deps", "--without-pip"]
+
+[divergence-notices]
+notes = [
+  "uv venv creates its environment with its own bundled tooling; --seed differs from venv's pip seeding",
+]

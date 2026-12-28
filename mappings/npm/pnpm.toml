@@ -1,0 +1,30 @@
+# npm -> pnpm. Same command names for most operations.
+[from]
+name = "npm"
+
+[to]
+command = "pnpm"
+
+[verbs]
+install = "install"
+ci = "install"
+uninstall = "remove"
+update = "update"
+run = "run"
+test = "test"
+exec = "exec"
+ls = "ls"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+config = "config"
+
+[no-equivalent]
+verbs = ["token", "team", "org", "access", "dist-tag", "deprecate"]
+
+[divergence-notices]
+notes = [
+  "pnpm uses pnpm-lock.yaml; package-lock.json is not read",
+  "pnpm's symlinked node_modules layout differs from npm's flat one",
+]

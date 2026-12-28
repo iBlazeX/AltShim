@@ -1,0 +1,30 @@
+# pnpm -> yarn.
+[from]
+name = "pnpm"
+
+[to]
+command = "yarn"
+
+[verbs]
+install = "install"
+add = "add"
+remove = "remove"
+update = "upgrade"
+run = "run"
+test = "test"
+exec = "exec"
+dlx = "dlx"
+ls = "list"
+outdated = "outdated"
+link = "link"
+publish = "publish"
+audit = "audit"
+ci = "install --frozen-lockfile"
+
+[no-equivalent]
+verbs = ["store"]
+
+[divergence-notices]
+notes = [
+  "yarn classic (1.x) and berry (2+) have different flag syntax; check your installed version",
+]

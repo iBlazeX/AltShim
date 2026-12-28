@@ -1,0 +1,38 @@
+// Windows Defender briefly locks freshly-linked exes (os error 32, sharing
+// violation); retry copies instead of failing the suite.
+use std::process::Command;
+
+#[allow(dead_code)]
+pub fn copy_retry(src: &std::path::Path, dst: &std::path::Path) {
+    for i in 0..10 {
+        match std::fs::copy(src, dst) {
+            Ok(_) => return,
+            Err(e) if e.raw_os_error() == Some(32) && i < 9 => {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(e) => panic!("copy {src:?} -> {dst:?}: {e}"),
+        }
+    }
+}
+
+/// True only when wsl.exe exists AND a distro is installed (CI runners ship a
+/// bare wsl.exe whose --status succeeds but which cannot exec anything).
+#[allow(dead_code)]
+pub fn wsl_distro_available() -> bool {
+    let status = Command::new("C:\\Windows\\System32\\wsl.exe").arg("--status").output();
+    if !matches!(status, Ok(ref o) if o.status.success()) {
+        return false;
+    }
+    let distros = Command::new("C:\\Windows\\System32\\wsl.exe")
+        .arg("--list")
+        .arg("--quiet")
+        .output();
+    matches!(distros, Ok(ref o) if {
+        let units: Vec<u16> = o
+            .stdout
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
+        String::from_utf16_lossy(&units).chars().any(|c| c.is_alphabetic())
+    })
+}

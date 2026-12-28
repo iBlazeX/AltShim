@@ -1,0 +1,9 @@
+[package]
+name = "altshim-shimhost"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+altshim-common = { path = "../altshim-common" }
+serde = { workspace = true }
+toml = { workspace = true }

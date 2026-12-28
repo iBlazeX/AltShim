@@ -42,6 +42,16 @@ flag has no equivalent — never silently mangles a build.
 
 - **aubeshim** — PATH shims routing npm/pnpm/yarn/bun to one tool; JS-only.
 - **bun-node shims** — npm/npx/yarn shims spoofing bun; single domain, manual.
+- **pnpm `shim` (v12, added 2026)** — project-aware real-executable shims:
+  `pnpm shim add yarn` links yarn/npm/bun/npx bins and provisions that
+  version on demand; refuses bin conflicts (`ERR_PNPM_SHIM_BIN_CONFLICT`);
+  `pnpm shim add rust` covers a Rust toolchain's bins. **Version routing of
+  the same tool, not cross-CLI translation** — but it validates the .exe
+  shim technique (pnpm 12.3+ writes native `<name>.exe` shims on Windows)
+  and shows big incumbents are building shim primitives (found 2026-12-27).
+- **ni / @antfu/ni** — cross-PM command normalizer (user-invoked wrapper:
+  `ni add x` picks the project's PM); not a PATH shim, no translation of
+  hardcoded legacy command names, JS-only.
 - **mise / asdf** — shims for *versions* of the *same* tool; no CLI
   translation between different tools; shaky Windows support.
 - **nvm-windows** — package-manager shims for its own workflows only.

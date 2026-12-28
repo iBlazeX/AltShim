@@ -1,0 +1,17 @@
+# Shipped table: npm -> pnpm (distinct from bun so pair independence is provable).
+[from]
+name = "npm"
+
+[to]
+command = "pnpm"
+
+[verbs]
+install = "add"
+uninstall = "remove"
+run = "run"
+
+[no-equivalent]
+verbs = []
+
+[divergence-notices]
+notes = []
