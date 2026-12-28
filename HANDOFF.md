@@ -2,7 +2,7 @@
 
 **For:** whoever builds this (human or agent).
 **Date:** 2026-12-27
-**Repo:** `/home/lynx/Projects/AltWin`, branch **`2026-12-27-altshim-v1`**
+**Repo:** `/home/lynx/Projects/AltShim` (formerly `AltWin`; GitHub: iBlazeX/AltShim), branch **`2026-12-27-altshim-v1`**
 (never work on main; branch already cut from docs commit `41ffceb`).
 
 ## Read these first (in order)
