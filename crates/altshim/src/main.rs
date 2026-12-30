@@ -103,12 +103,26 @@ fn scan(args: &[String]) {
             "--force" => force = true,
             "--to" => {
                 i += 1;
-                to_flag = Some(args.get(i).cloned()).flatten();
+                match args.get(i) {
+                    Some(v) => to_flag = Some(v.clone()),
+                    None => {
+                        eprintln!("altshim: --to requires a value");
+                        std::process::exit(2);
+                    }
+                }
             }
             "--domain" => {
                 i += 1;
-                if args.get(i).map(String::as_str) == Some("wsl") {
-                    wsl_domain = true;
+                match args.get(i).map(String::as_str) {
+                    Some("wsl") => wsl_domain = true,
+                    Some(other) => {
+                        eprintln!("altshim: unknown --domain value: {other} (expected wsl)");
+                        std::process::exit(2);
+                    }
+                    None => {
+                        eprintln!("altshim: --domain requires a value");
+                        std::process::exit(2);
+                    }
                 }
             }
             other => {

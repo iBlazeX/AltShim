@@ -19,15 +19,20 @@ pub fn copy_retry(src: &std::path::Path, dst: &std::path::Path) {
 /// own directory (CI/local builds keep them side by side).
 #[allow(dead_code)]
 pub fn built_exe() -> std::path::PathBuf {
-    std::env::var_os("ALTSHIM_TEST_BINS")
-        .map(|b| std::path::PathBuf::from(b).join("altshim.exe"))
-        .unwrap_or_else(|| {
-            std::env::current_exe()
-                .unwrap()
-                .parent()
-                .unwrap()
-                .join("altshim.exe")
-        })
+    if let Some(b) = std::env::var_os("ALTSHIM_TEST_BINS") {
+        return std::path::PathBuf::from(b).join("altshim.exe");
+    }
+    // CI/local builds keep bins and test exes side by side...
+    let sibling = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("altshim.exe");
+    if sibling.exists() {
+        return sibling;
+    }
+    // ...plain same-host runs can use the compile-time path.
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_altshim"))
 }
 
 /// True only when wsl.exe exists AND a distro is installed (CI runners ship a
