@@ -197,3 +197,52 @@ fn wsl_probe_returns_none_when_wsl_absent() {
     std::env::set_var("PATH", old);
     assert!(r.is_none());
 }
+
+#[test]
+fn explicit_pin_or_to_without_pair_table_is_a_loud_skip() {
+    let tables = repo_mappings();
+    let dir = fixture_dir("plan-pin", &["bun", "toto"]);
+    let empty = fixture_dir("plan-pin-empty", &[]);
+    with_path(&[dir.as_path(), empty.as_path()], || {
+        let probes = probe(&["bun", "toto", "npm"]);
+        // toto is installed but has no (npm, toto) pair table — an explicit
+        // pin must surface as a loud skip, not a silent auto-route to bun.
+        let mut pins = BTreeMap::new();
+        pins.insert("npm".to_string(), "toto".to_string());
+        let plan = build_plan(&probes, &["npm"], &tables, &pins, None, true, false, false, &[]).unwrap();
+        let skip = plan
+            .skipped
+            .iter()
+            .find(|s| s.name == "npm")
+            .expect("explicit pin without pair table must be a loud skip");
+        assert!(
+            skip.why.contains("no npm → toto pair table"),
+            "why: {}",
+            skip.why
+        );
+        assert!(skip.why.contains("overrides"), "hint missing: {}", skip.why);
+        assert!(
+            plan.create.iter().all(|c| c.name != "npm"),
+            "must not silently auto-route a pinned name: {:?}",
+            plan.create
+        );
+
+        // Same for an explicit --to.
+        let plan = build_plan(&probes, &["npm"], &tables, &BTreeMap::new(), Some("toto"), true, false, false, &[]).unwrap();
+        let skip = plan
+            .skipped
+            .iter()
+            .find(|s| s.name == "npm")
+            .expect("explicit --to without pair table must be a loud skip");
+        assert!(skip.why.contains("pair table"), "why: {}", skip.why);
+
+        // A --to naming an uninstalled tool is loud too.
+        let plan = build_plan(&probes, &["npm"], &tables, &BTreeMap::new(), Some("uv"), true, false, false, &[]).unwrap();
+        let skip = plan.skipped.iter().find(|s| s.name == "npm").unwrap();
+        assert!(
+            skip.why.contains("uv is not installed"),
+            "why: {}",
+            skip.why
+        );
+    });
+}

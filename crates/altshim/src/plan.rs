@@ -152,6 +152,21 @@ pub fn build_plan(
         }
     }
     for name in missing {
+        // Loud routing (minor #8): an explicit pin or --to that did not win
+        // is a loud Skip with the override hint — never a silent fallback to
+        // auto-routing.
+        let explicit = pins.get(&name).cloned().or_else(|| to_flag.map(str::to_string));
+        let explicit_lost = explicit
+            .filter(|w| routes.get(&name).map(String::as_str) != Some(w.as_str()));
+        if let Some(want) = explicit_lost {
+            let why = if installed.iter().any(|t| t.name == want) {
+                format!("no {name} → {want} pair table — add ~/.altshim/overrides/{name}/{want}.toml")
+            } else {
+                format!("{want} is not installed — install it or clear the pin/--to")
+            };
+            skipped.push(Skip { name, why });
+            continue;
+        }
         if let Some(target) = routes.get(&name) {
             let entry = if name == "npx" {
                 // npx is a passthrough shim; only bun (bunx) is routed —
