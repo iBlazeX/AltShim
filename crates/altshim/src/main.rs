@@ -184,56 +184,25 @@ fn scan(args: &[String]) {
         "altshim scan ({}):",
         if do_apply { "apply" } else { "dry run — use --apply to write" }
     );
-
-    // State of the world first (v0.2.2 UX: users asked "why does it only
-    // show what's NOT installed?"), then per-name dispositions.
-    println!("  found:");
-    let mut any_installed = false;
-    for p in &probes {
-        if let Some(at) = &p.path {
-            any_installed = true;
-            match &p.version {
-                Some(v) => println!("    {:<12} {}  {}", p.name, v, at.display()),
-                None => println!("    {:<12} {}", p.name, at.display()),
-            }
-        }
-    }
-    if !any_installed {
-        println!("    (none of the supported tools are installed)");
-    }
-    if plan.wsl_available {
-        if wsl_domain && !wsl_tools.is_empty() {
-            println!("    {:<12} linux tools: {}", "wsl", wsl_tools.join(", "));
-        } else if wsl_domain {
-            println!("    {:<12} available, no matching linux tools found", "wsl");
-        } else {
-            println!(
-                "    {:<12} available (domain not enabled — re-run with --domain wsl)",
-                "wsl"
-            );
-        }
-    }
-
-    println!("  shims (name → route):");
     for c in &plan.create {
-        println!(
-            "    {:<12} → {} ({})",
-            c.name,
-            c.entry.target,
-            kind_name(&c.entry)
-        );
+        println!("  create {} → {} ({})", c.name, c.entry.target, kind_name(&c.entry));
     }
     for x in &plan.conflicts {
         println!(
-            "    {:<12} natively installed, altshim leaves it alone (--force to shim anyway)",
-            x.name
+            "  conflict — {} is installed at {}; not shimming (use `altshim scan --force`)",
+            x.name,
+            x.at.display()
         );
     }
     for s in &plan.skipped {
-        println!("    {:<12} {}", s.name, s.why);
+        println!("  skip {}: {}", s.name, s.why);
     }
-    if plan.create.is_empty() && plan.conflicts.is_empty() && plan.skipped.is_empty() {
-        println!("    (nothing in scope)");
+    if plan.wsl_available && !wsl_domain {
+        println!(
+            "  wsl available: true (domain not enabled — re-run with --domain wsl to shim linux tools)"
+        );
+    } else {
+        println!("  wsl available: {}", plan.wsl_available);
     }
 
     if do_apply {
