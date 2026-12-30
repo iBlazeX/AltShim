@@ -97,7 +97,7 @@ fn wsl_scan_creates_wsl_entries() {
     let tables = repo_mappings();
     let empty = fixture_dir("wsl-empty", &[]);
     with_path(&[empty.as_path()], || {
-        let probes = probe(&[]);
+        let probes: Vec<altshim::detect::ToolProbe> = probe::<&str>(&[]);
         let plan = build_plan(
             &probes,
             &["gcc", "make"],

@@ -10,6 +10,25 @@ const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
 const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
 const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
 
+// Probe list = shim names + every pair-table target (the alternatives we
+// route TO — bun, uv, …). Without the targets, an installed alternative can
+// never be a routing candidate (v0.2.3).
+fn collect_probe_names(
+    shim_names: &[&str],
+    extra: &[&str],
+    tables: &std::collections::BTreeMap<(String, String), altshim_common::Mapping>,
+) -> Vec<String> {
+    let mut names: Vec<String> = shim_names
+        .iter()
+        .chain(extra.iter())
+        .map(|s| s.to_string())
+        .collect();
+    names.extend(tables.keys().map(|(_, t)| t.clone()));
+    names.sort();
+    names.dedup();
+    names
+}
+
 fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
         return PathBuf::from(h);
@@ -133,9 +152,12 @@ fn scan(args: &[String]) {
         i += 1;
     }
 
-    let mut names: Vec<&str> = JS_NAMES.to_vec();
-    names.extend_from_slice(PY_NAMES);
-    let mut probes = probe(&names);
+    // v0.2.3 fix: probe the pair-table TARGETS too (bun, uv, …). Until now
+    // only the shim names were probed, so an installed alternative could
+    // never be a routing candidate — routing could not succeed end-to-end.
+    let tables = load_tables();
+    let names = collect_probe_names(JS_NAMES, PY_NAMES, &tables);
+    let probes = probe(&names);
     // v0.2.1 defect 3: availability is probed ALWAYS (it used to be probed
     // only when the opt-in wsl domain was enabled, so a default scan printed
     // "wsl available: false" on machines that have WSL).
@@ -158,7 +180,7 @@ fn scan(args: &[String]) {
     let plan = match build_plan(
         &probes,
         &shim_names,
-        &load_tables(),
+        &tables,
         &pins.route,
         to_flag.as_deref(),
         !shim_dir_on_path,
@@ -262,5 +284,44 @@ fn kind_name(e: &altshim_common::ShimEntry) -> &'static str {
         altshim_common::Kind::Forward => "forward",
         altshim_common::Kind::Mapped => "mapped",
         altshim_common::Kind::Wsl => "wsl",
+    }
+}
+
+#[cfg(test)]
+mod probe_names_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn test_mapping(from: &str, to: &str) -> altshim_common::Mapping {
+        altshim_common::Mapping::parse(&format!(
+            "[from]\nname = \"{from}\"\n[to]\ncommand = \"{to}\"\n\n[verbs]\ninstall = \"install\"\n"
+        ))
+        .unwrap()
+    }
+
+    // v0.2.3: the probe list must include the pair-table targets (bun, uv,
+    // …) — routing candidates come from the probe set, so a missing target
+    // probe made end-to-end routing impossible.
+    #[test]
+    fn probe_list_includes_pair_table_targets() {
+        let mut tables = BTreeMap::new();
+        tables.insert(
+            ("npm".to_string(), "bun".to_string()),
+            test_mapping("npm", "bun"),
+        );
+        tables.insert(
+            ("pip".to_string(), "uv".to_string()),
+            test_mapping("pip", "uv"),
+        );
+        let names = collect_probe_names(JS_NAMES, PY_NAMES, &tables);
+        for expected in ["bun", "uv", "npm", "pip", "virtualenv"] {
+            assert!(
+                names.iter().any(|n| n == expected),
+                "missing {expected} in {names:?}"
+            );
+        }
+        // deduped: a table target that is also a shim name appears once
+        assert_eq!(names.iter().filter(|n| *n == "npm").count(), 1);
+        assert_eq!(names.iter().filter(|n| *n == "pip").count(), 1);
     }
 }

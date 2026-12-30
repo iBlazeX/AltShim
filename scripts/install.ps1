@@ -11,7 +11,8 @@ param(
     [string]$Tag,
     [string]$Asset,   # path to a pre-downloaded altshim-<arch>.exe (offline install)
     [switch]$AddToPath,
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [switch]$Full     # show the complete scan report (default: concise)
 )
 $ErrorActionPreference = "Stop"
 $script:ShimDir = "$env:LOCALAPPDATA\altshim\shims"
@@ -106,8 +107,16 @@ function Show-NextSteps {
 
 function Do-Install {
     $exe = Install-Exe
-    & $exe scan --apply
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $scanOut = (& $exe scan --apply 2>&1) | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { $scanOut | ForEach-Object { Write-Host $_ }; exit $LASTEXITCODE }
+    # v0.2.3: concise by default — route lines + results only; -Full shows
+    # the complete scan report.
+    if ($Full) {
+        $scanOut | ForEach-Object { Write-Host $_ }
+    } else {
+        $arrow = [string][char]0x2192  # the route arrow in scan output
+        $scanOut | Where-Object { $_ -match "applied|removed:|left disabled|$arrow" } | ForEach-Object { Write-Host $_ }
+    }
     # v0.2.2: PATH defaults to YES -- an Enter at this prompt is explicit,
     # user-initiated consent (the spec's one documented exception).
     if ($interactive) {

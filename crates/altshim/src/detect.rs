@@ -48,10 +48,11 @@ pub fn find_on_path(name: &str) -> Option<PathBuf> {
 }
 
 // PATH lookup + `--version` for each name.
-pub fn probe(names: &[&str]) -> Vec<ToolProbe> {
+pub fn probe<S: AsRef<str>>(names: &[S]) -> Vec<ToolProbe> {
     names
         .iter()
         .map(|n| {
+            let n = n.as_ref();
             let path = find_on_path(n);
             let version = path.as_ref().and_then(|p| {
                 Command::new(p)
