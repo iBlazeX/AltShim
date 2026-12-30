@@ -4,6 +4,12 @@ use std::process::Command;
 
 #[allow(dead_code)]
 pub fn copy_retry(src: &std::path::Path, dst: &std::path::Path) {
+    // Destination dirs may not exist yet depending on test execution order
+    // (os error 3 on master CI: mapped suite ran before the fixture that
+    // created `shims/`).
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).expect("create copy destination dir");
+    }
     for i in 0..20 {
         match std::fs::copy(src, dst) {
             Ok(_) => return,
