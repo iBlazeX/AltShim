@@ -1,11 +1,11 @@
-﻿# AltShim installer / manager — one-liner:
+# AltShim installer / manager -- one-liner:
 #   irm https://raw.githubusercontent.com/iBlazeX/AltShim/master/scripts/install.ps1 | iex
 #
 # MAS-style guided menu (v0.2.2). Automation switches preserved:
 #   & ([scriptblock]::Create((irm .../install.ps1))) -NonInteractive [-AddToPath] [-Destination <dir>] [-Tag <tag>] [-Asset <path>]
 #
-# PATH rule (spec §6): the menu's PATH action and the install-flow prompt are
-# explicit, user-initiated consent — the only paths that touch User PATH.
+# PATH rule (spec sec. 6): the menu's PATH action and the install-flow prompt are
+# explicit, user-initiated consent -- the only paths that touch User PATH.
 param(
     [string]$Destination = "$env:LOCALAPPDATA\Programs\AltShim",
     [string]$Tag,
@@ -37,7 +37,7 @@ function Install-Exe {
     $assetName = "altshim-$arch.exe"
     $relAsset = $rel.assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
     if (-not $relAsset) {
-        throw "release $($rel.tag_name) has no $assetName asset — assets: $($rel.assets.name -join ', ')"
+        throw "release $($rel.tag_name) has no $assetName asset -- assets: $($rel.assets.name -join ', ')"
     }
     New-Item -ItemType Directory -Force -Path $Destination | Out-Null
     $exe = Join-Path $Destination "altshim.exe"
@@ -61,7 +61,7 @@ function Install-Exe {
             curl.exe -sSL --retry 5 -H "Authorization: token $env:GITHUB_TOKEN" -o $exe $relAsset.browser_download_url
         }
         if (-not (Test-Path $exe) -or (Get-Item $exe).Length -lt 100KB) {
-            throw "failed to download $($relAsset.browser_download_url) — download it manually and pass -Asset <path>"
+            throw "failed to download $($relAsset.browser_download_url) -- download it manually and pass -Asset <path>"
         }
     }
     Write-Host "downloaded $($rel.tag_name) $assetName -> $exe"
@@ -87,7 +87,7 @@ function Show-NextSteps {
     $py  = @("uv")                  | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue }
     $wsl = (& wsl.exe --list --quiet 2>$null) -match "\S"
     Write-Host ""
-    Write-Host "Nothing was shimmed yet — what altshim found and what to do next:" -ForegroundColor Yellow
+    Write-Host "Nothing was shimmed yet -- what altshim found and what to do next:" -ForegroundColor Yellow
     if (-not $js) {
         Write-Host "  js:     no npm/pnpm/yarn alternative installed. Install bun (https://bun.sh),"
         Write-Host "          then run menu option [1] again."
@@ -108,7 +108,7 @@ function Do-Install {
     $exe = Install-Exe
     & $exe scan --apply
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    # v0.2.2: PATH defaults to YES — an Enter at this prompt is explicit,
+    # v0.2.2: PATH defaults to YES -- an Enter at this prompt is explicit,
     # user-initiated consent (the spec's one documented exception).
     if ($interactive) {
         $answer = "y"
@@ -148,7 +148,7 @@ if (-not $interactive) {
     & $exe scan --apply
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($AddToPath) { Add-ShimDirToPath }
-    Write-Host "altshim installed (non-interactive). shims: $script:ShimDir — status: altshim status"
+    Write-Host "altshim installed (non-interactive). shims: $script:ShimDir -- status: altshim status"
     return
 }
 
@@ -156,10 +156,10 @@ if (-not $interactive) {
 if ($AddToPath) { Add-ShimDirToPath }
 while ($true) {
     Write-Host ""
-    Write-Host "═══════════════ AltShim manager ═══════════════" -ForegroundColor Cyan
+    Write-Host "=============== AltShim manager ===============" -ForegroundColor Cyan
     Write-Host " destination : $Destination"
     Write-Host " shims       : $script:ShimDir"
-    Write-Host "═══════════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "===============================================" -ForegroundColor Cyan
     Write-Host " [1] Install / update + apply shims      (default)"
     Write-Host " [2] Add shim dir to User PATH"
     Write-Host " [3] Enable WSL domain and apply         (shim linux tools)"
@@ -174,14 +174,14 @@ while ($true) {
         "3" {
             $exe = Join-Path $Destination "altshim.exe"
             if (-not (Test-Path $exe)) {
-                Write-Host "altshim.exe not found — run option [1] first." -ForegroundColor Red
+                Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red
             } else {
                 & $exe scan --domain wsl --apply
             }
         }
         "4" {
             $exe = Join-Path $Destination "altshim.exe"
-            if (Test-Path $exe) { & $exe status } else { Write-Host "altshim.exe not found — run option [1] first." -ForegroundColor Red }
+            if (Test-Path $exe) { & $exe status } else { Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red }
         }
         "5" { Do-Uninstall }
         "6" { return }
