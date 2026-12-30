@@ -78,6 +78,38 @@ pub fn probe(names: &[&str]) -> Vec<ToolProbe> {
         .collect()
 }
 
+// Cheap availability check (v0.2.1 defect 3): wsl.exe locatable AND
+// `wsl -l -q` lists an actual distro. `wsl --status` alone lies on bare CI
+// runners, and the list output is UTF-16LE — hence the manual decode.
+// Returns false on non-Windows hosts (a dev-host wsl.exe on PATH is not ours).
+pub fn wsl_available() -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let Some(wsl) = locate_wsl() else {
+        return false;
+    };
+    let out = match Command::new(&wsl).args(["--list", "--quiet"]).output() {
+        Ok(o) if o.status.success() => o,
+        _ => return false,
+    };
+    utf16_lossy_lines(&out.stdout).iter().any(|l| !l.trim().is_empty())
+}
+
+fn utf16_lossy_lines(bytes: &[u8]) -> Vec<String> {
+    let units: Vec<u16> = bytes
+        .chunks(2)
+        .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+        .collect();
+    String::from_utf16_lossy(&units)
+        .lines()
+        .filter(|l| l.chars().any(|c| c.is_alphanumeric())) // drop NUL/whitespace junk
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 // Probe the default WSL distro for tools. None when WSL is absent.
 pub fn wsl_probe(tools: &[&str]) -> Option<Vec<ToolProbe>> {
     let wsl = locate_wsl()?;
@@ -129,6 +161,22 @@ fn locate_wsl() -> Option<PathBuf> {
 mod same_dir_tests {
     use super::*;
     use std::path::Path;
+
+    // v0.2.1 defect 3: wsl -l -q output is UTF-16LE with CRLF; the decode
+    // must yield non-empty lines for a real distro and none for bare output.
+    #[test]
+    fn utf16_decode_extracts_distro_lines() {
+        let debian: Vec<u8> = "Debian\r\n"
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
+        assert_eq!(utf16_lossy_lines(&debian), vec!["Debian".to_string()]);
+        // UTF-16LE NUL-byte pairs (empty list) decode to nothing usable.
+        assert!(utf16_lossy_lines(&[0x00, 0x00, 0x0a, 0x00]).is_empty());
+        // Odd trailing byte (split write) must not panic — value is
+        // best-effort (padded low byte).
+        let _ = utf16_lossy_lines(&[0x44, 0x00, 0x65]);
+    }
 
     // Case-insensitive equality with a canonicalize-first pass; when
     // canonicalize fails (disconnected drives) the raw compare must still be

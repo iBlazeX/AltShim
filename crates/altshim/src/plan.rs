@@ -199,16 +199,27 @@ pub fn build_plan(
                 entry,
             });
         } else {
-            let installed_names: Vec<String> =
-                probes.iter().filter(|p| p.path.is_some()).map(|p| p.name.clone()).collect();
-            let why = if name == "npx" {
-                "npx routes only to bun (bunx); install bun or add ~/.altshim/overrides/npx/<target>.toml".to_string()
-            } else if installed_names.is_empty() {
-                format!("no installed alternative for {name}")
+            // Domain-correct, actionable skip message: name the tool's valid
+            // routing targets (from the pair tables), never unrelated
+            // installed tools (v0.2.1 defect 1 — "no mapping for npm → pip"
+            // was nonsense and unactionable).
+            let mut valid_targets: Vec<String> = tables
+                .keys()
+                .filter(|(from, t)| *from == name && *t != name) // never route a tool to itself
+                .map(|(_, t)| t.clone())
+                .collect();
+            valid_targets.sort();
+            valid_targets.dedup();
+            if name == "npx" {
+                // npx has no pair tables; its only real route is bun (bunx).
+                valid_targets = vec!["bun".to_string()];
+            }
+            let why = if valid_targets.is_empty() {
+                format!("no mapping table for {name} — add ~/.altshim/overrides/{name}/<target>.toml")
             } else {
                 format!(
-                    "no mapping for {name} → {} (add ~/.altshim/overrides/{name}/<target>.toml)",
-                    installed_names.join(", ")
+                    "no installed alternative for {name} (needs one of: {}) — install one, then re-run altshim scan --apply",
+                    valid_targets.join(", ")
                 )
             };
             skipped.push(Skip { name: name.clone(), why });

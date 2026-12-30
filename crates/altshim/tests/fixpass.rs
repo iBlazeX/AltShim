@@ -81,7 +81,12 @@ fn npx_routes_only_to_bun() {
         .unwrap();
         assert!(plan.create.is_empty(), "npx must not shim to non-bun targets");
         assert_eq!(plan.skipped.len(), 1);
-        assert!(plan.skipped[0].why.contains("bunx"), "{}", plan.skipped[0].why);
+        // v0.2.1 wording: npx's only route is bun (bunx).
+        assert!(
+            plan.skipped[0].why.contains("bun"),
+            "{}",
+            plan.skipped[0].why
+        );
     });
 }
 

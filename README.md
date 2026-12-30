@@ -24,13 +24,12 @@ irm https://raw.githubusercontent.com/iBlazeX/AltShim/master/scripts/install.ps1
 
 This downloads the right-arch `altshim.exe` from the latest release into
 `%LOCALAPPDATA%\Programs\AltShim`, runs `altshim scan --apply`, and prints
-the PATH snippet. It **never edits PATH itself**; pass `-AddToPath` if you
-want the installer to append the shim dir to your User PATH (the one
-documented, user-initiated exception):
-
-```
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/iBlazeX/AltShim/master/scripts/install.ps1))) -Destination <dir> -AddToPath
-```
+the PATH snippet. It is **guided**: it asks for the install location and
+whether to add the shim dir to your User PATH (answer `y` — that is the one
+documented, user-initiated exception to "never edit PATH itself"; `-AddToPath`
+pre-answers it). If nothing can be shimmed yet it says exactly what to
+install (e.g. bun) instead of dumping skip lines. Non-interactive
+automation: pass `-NonInteractive`.
 
 Manual install (single binary — one exe is both CLI and shim):
 
