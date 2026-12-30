@@ -24,7 +24,7 @@ fn strict_enabled() -> bool {
 fn shadow_of(name: &str) -> Option<PathBuf> {
     let shim_dir = home_dir().join("shims");
     std::env::split_paths(&std::env::var_os("PATH")?)
-        .filter(|d| d != &shim_dir)
+        .filter(|d| !crate::detect::same_dir(d, &shim_dir))
         .find_map(|d| {
             for cand in [format!("{name}.exe"), name.to_string()] {
                 let p = d.join(cand);
