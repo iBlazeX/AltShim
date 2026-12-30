@@ -15,6 +15,7 @@ fn entry(kind: Kind, target: &str, domain: &str) -> ShimEntry {
         domain: domain.into(),
         table: None,
         extra: None,
+        version: String::new(),
         strict: None,
     }
 }

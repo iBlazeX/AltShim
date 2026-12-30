@@ -145,6 +145,7 @@ pub fn build_plan(
                     domain: "wsl".into(),
                     table: None,
                     extra: None,
+                    version: String::new(),
                     strict: None,
                 },
             });
@@ -163,6 +164,7 @@ pub fn build_plan(
                     domain: "js".into(),
                     table: None,
                     extra: None,
+                    version: String::new(),
                     strict: None,
                 }
             } else {
@@ -173,6 +175,7 @@ pub fn build_plan(
                     domain: "js".into(),
                     table: Some(table.raw.clone()),
                     extra: None,
+                    version: String::new(),
                     strict: None,
                 }
             };

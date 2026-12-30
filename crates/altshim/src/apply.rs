@@ -56,6 +56,20 @@ pub fn apply(plan: &ScanPlan, force: bool) -> std::io::Result<ApplyReport> {
             report.conflicts_reported.push(x.name.clone());
         }
     }
+    // Reshim-on-apply (v0.2): EVERY shim copy is a full copy of the current
+    // binary, so apply refreshes all of them and stamps each entry's version.
+    // A running shim locks its own file on Windows — skip those (they stay
+    // stale and status keeps telling the user to re-run; the rest succeed).
+    let version = env!("CARGO_PKG_VERSION").to_string();
+    for (name, entry) in cfg.shims.iter_mut() {
+        let dst = shims.join(format!("{name}.exe"));
+        let tmp = shims.join(format!("{name}.exe.tmp"));
+        if std::fs::copy(&stub, &tmp).and_then(|_| std::fs::rename(&tmp, &dst)).is_ok() {
+            entry.version = version.clone();
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
     cfg.write(&home.join("shims.toml")).map_err(|e| match e {
         altshim_common::CommonError::Io(io) => io,
         other => std::io::Error::new(std::io::ErrorKind::InvalidData, other.to_string()),
