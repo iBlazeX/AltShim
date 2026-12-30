@@ -14,7 +14,7 @@ use common::copy_retry;
 fn stub_exe() -> PathBuf {
     std::env::var_os("ALTSHIM_STUB_EXE")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_altshim-shimhost")))
+        .unwrap_or_else(|| common::built_exe())
 }
 
 #[test]

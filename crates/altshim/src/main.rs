@@ -4,6 +4,8 @@ use altshim::detect::{probe, wsl_probe};
 use altshim::plan::build_plan;
 use std::path::PathBuf;
 
+mod shim;
+
 const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
 const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
 const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
@@ -23,7 +25,38 @@ fn usage() -> ! {
     std::process::exit(2);
 }
 
+// Single binary (v0.2): role from our own filename — "altshim" (any case,
+// with or without .exe) runs the CLI; any other name runs shim mode.
+pub enum Role {
+    Cli,
+    Shim,
+}
+
+pub fn role() -> Role {
+    let exe = std::env::current_exe()
+        .map(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let base = exe.to_lowercase();
+    let base = base.strip_suffix(".exe").unwrap_or(&base);
+    if base == "altshim" {
+        Role::Cli
+    } else {
+        Role::Shim
+    }
+}
+
 fn main() {
+    match role() {
+        Role::Cli => cli_main(),
+        Role::Shim => shim::main_flow(),
+    }
+}
+
+fn cli_main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("scan") => scan(&args[1..]),

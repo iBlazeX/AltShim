@@ -15,6 +15,21 @@ pub fn copy_retry(src: &std::path::Path, dst: &std::path::Path) {
     }
 }
 
+/// Path of the built altshim.exe: ALTSHIM_TEST_BINS dir, or the test exe's
+/// own directory (CI/local builds keep them side by side).
+#[allow(dead_code)]
+pub fn built_exe() -> std::path::PathBuf {
+    std::env::var_os("ALTSHIM_TEST_BINS")
+        .map(|b| std::path::PathBuf::from(b).join("altshim.exe"))
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("altshim.exe")
+        })
+}
+
 /// True only when wsl.exe exists AND a distro is installed (CI runners ship a
 /// bare wsl.exe whose --status succeeds but which cannot exec anything).
 #[allow(dead_code)]

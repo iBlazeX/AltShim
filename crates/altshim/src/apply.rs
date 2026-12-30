@@ -23,9 +23,8 @@ fn stub_source() -> PathBuf {
     if let Some(s) = std::env::var_os("ALTSHIM_STUB_EXE") {
         return PathBuf::from(s);
     }
-    let exe = std::env::current_exe().ok();
-    exe.and_then(|d| d.parent().map(|p| p.join("altshim-shimhost.exe")))
-        .unwrap_or_else(|| PathBuf::from("altshim-shimhost.exe"))
+    // Single binary: shim copies are full copies of ourselves.
+    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("altshim.exe"))
 }
 
 // Copies the stub per create entry, merges entries into shims.toml, and

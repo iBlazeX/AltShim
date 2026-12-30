@@ -13,7 +13,7 @@ use common::copy_retry;
 fn test_bins() -> PathBuf {
     PathBuf::from(
         std::env::var("ALTSHIM_TEST_BINS")
-            .expect("ALTSHIM_TEST_BINS must point at a dir with altshim-shimhost.exe + argv-echo.exe"),
+            .expect("ALTSHIM_TEST_BINS must point at a dir with altshim.exe + argv-echo.exe"),
     )
 }
 
@@ -27,11 +27,11 @@ fn forward_passes_argv_exit_code_and_cleans_path() {
     std::fs::create_dir_all(&shims).unwrap();
     std::fs::create_dir_all(&other).unwrap();
 
-    copy_retry(&bins.join("altshim-shimhost.exe"), &shims.join("fwdtest.exe"));
+    copy_retry(&bins.join("altshim.exe"), &shims.join("fwdtest.exe"));
     // Recursion trap: a stub copy under the target name INSIDE the shim dir.
     // If the stub fails to remove its own dir from the child PATH, the child
     // resolves this stub again (exit 2) instead of the real target (exit 7).
-    copy_retry(&bins.join("altshim-shimhost.exe"), &shims.join("recursion-test.exe"));
+    copy_retry(&bins.join("altshim.exe"), &shims.join("recursion-test.exe"));
     copy_retry(&bins.join("argv-echo.exe"), &other.join("recursion-test.exe"));
 
     let cfg = tmp.join("shims.toml");

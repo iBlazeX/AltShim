@@ -1,6 +1,6 @@
 //! Task 12: the design-doc CreateProcess matrix as executable assertions
 //! (Review Focus 1: argv fidelity + exit codes through every kind).
-//! Requires ALTSHIM_TEST_BINS with altshim-shimhost.exe + argv-echo.exe.
+//! Requires ALTSHIM_TEST_BINS with altshim.exe + argv-echo.exe.
 
 #![cfg(windows)]
 
@@ -13,7 +13,7 @@ use common::copy_retry;
 fn test_bins() -> PathBuf {
     PathBuf::from(
         std::env::var("ALTSHIM_TEST_BINS")
-            .expect("ALTSHIM_TEST_BINS must point at altshim-shimhost.exe + argv-echo.exe"),
+            .expect("ALTSHIM_TEST_BINS must point at altshim.exe + argv-echo.exe"),
     )
 }
 
@@ -30,7 +30,7 @@ fn write_cmd_shim(dir: &Path) {
 
 fn write_exe_shim(dir: &Path, stub: bool) -> PathBuf {
     let src = if stub {
-        test_bins().join("altshim-shimhost.exe")
+        test_bins().join("altshim.exe")
     } else {
         test_bins().join("argv-echo.exe")
     };
@@ -115,7 +115,7 @@ fn matrix_forward_argv_fidelity_and_exit_code() {
     let other = dir.join("other");
     std::fs::create_dir_all(&shims).unwrap();
     std::fs::create_dir_all(&other).unwrap();
-    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join("shimfwd.exe"));
+    copy_retry(&test_bins().join("altshim.exe"), &shims.join("shimfwd.exe"));
     copy_retry(&test_bins().join("argv-echo.exe"), &other.join("echotarget.exe"));
     let cfg = dir.join("shims.toml");
     std::fs::write(
@@ -142,7 +142,7 @@ fn matrix_mapped_argv_fidelity() {
     let other = dir.join("other");
     std::fs::create_dir_all(&shims).unwrap();
     std::fs::create_dir_all(&other).unwrap();
-    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join("npm.exe"));
+    copy_retry(&test_bins().join("altshim.exe"), &shims.join("npm.exe"));
     copy_retry(&test_bins().join("argv-echo.exe"), &other.join("argv-echo.exe"));
     let table = "[from]\nname = \"npm\"\n[to]\ncommand = \"bun\"\n[verbs]\ninstall = \"install\"\n[no-equivalent]\nverbs = [\"config\"]\n[divergence-notices]\nnotes = []\n";
     let cfg = dir.join("shims.toml");
@@ -178,7 +178,7 @@ fn matrix_wsl_argv_fidelity() {
     let dir = fixture_dir("matrix-wsl");
     let shims = dir.join("shims");
     std::fs::create_dir_all(&shims).unwrap();
-    copy_retry(&test_bins().join("altshim-shimhost.exe"), &shims.join("wslecho.exe"));
+    copy_retry(&test_bins().join("altshim.exe"), &shims.join("wslecho.exe"));
     let cfg = dir.join("shims.toml");
     std::fs::write(
         &cfg,

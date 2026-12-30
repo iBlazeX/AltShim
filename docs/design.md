@@ -23,24 +23,30 @@ open: see §8).
 
 ## 2. Architecture overview
 
-Three pieces, one repo:
+> **Amended 2026-12-30 (owner-approved):** single binary. One `altshim.exe`
+> acts as both CLI and shim interpreter; the separate `altshim-shimhost`
+> binary no longer exists.
+
+Two pieces, one repo:
 
 ```
 altshim/
 ├── crates/
-│   ├── altshim/        # the CLI (scan, status, remove, enable/disable)
-│   └── altshim-shimhost/   # the tiny shim interpreter binary (the .exe stub)
+│   ├── altshim/        # ONE binary: CLI (scan, status, remove, enable/disable)
+│   │                   # AND shim interpreter — role picked from own filename
+│   └── altshim-common/ # shared config/table schemas
 ├── mappings/           # shipped mapping tables (TOML), embedded into the CLI
 └── docs/
 ```
 
-- **`altshim` (CLI)** — does detection, writes/deletes shim files, writes the
-  shim config, validates mapping tables, prints status.
-- **`altshim-shimhost` (shim)** — one small interpreter binary. Every shim on
-  PATH is a **copy** of this binary named after the intercepted command
-  (`npm.exe`, `gcc.exe`, …). At runtime it reads its own filename + one
-  shared config file and does the right thing. It never calls back into the
-  `altshim` CLI (keeps per-invocation cost at ~a few ms).
+- **`altshim` (single binary)** — named `altshim.exe` it runs the CLI:
+  detection, writes/deletes shim files, writes the shim config, validates
+  mapping tables, prints status. Copied (or renamed) to anything else —
+  `npm.exe`, `gcc.exe`, … — the same binary runs in **shim mode**: it reads
+  its own filename + one shared config file and does the right thing. It
+  never calls back into the CLI (keeps per-invocation cost at ~a few ms).
+  Every shim on PATH is a **full copy of the current altshim.exe**, which is
+  what makes updates a plain re-copy (see §3).
 
 Shim directory: `%LOCALAPPDATA%\altshim\shims` (one dir, kept compact —
 research: very long PATH breaks cmd.exe).
@@ -53,9 +59,10 @@ Rationale: the stub must be tiny, dependency-light and fast; Rust gives
 exact niche (mise, uv, Volta) is Rust. Tradeoff accepted: owning a Rust
 toolchain. Alternative considered: Go (faster to write, ~2 MB stubs).
 
-## 3. The stub (`altshim-shimhost`)
+## 3. The shim (single binary, amended 2026-12-30)
 
-Locked decision: compiled `.exe` stub, per-name copies. The research matrix
+Locked decision: compiled `.exe` shim, per-name copies (now full copies of
+`altshim.exe` itself — one binary, role by filename). The research matrix
 proves why: CreateProcess resolves bare names to `.exe` only and cannot exec
 `.cmd` at all, so `.cmd` shims fail in exactly the automation contexts we
 target.

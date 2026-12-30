@@ -456,7 +456,8 @@ fn run(spec: CommandSpec, shim: &str, root: &str) -> i32 {
     }
 }
 
-fn main() {
+// Shim-mode entry (single binary: any filename other than altshim[.exe]).
+pub fn main_flow() {
     let name = shim_name().unwrap_or_else(|| {
         FailLoud {
             shim: "unknown".into(),
