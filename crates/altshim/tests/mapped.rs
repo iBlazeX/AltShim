@@ -13,7 +13,7 @@ use common::copy_retry;
 fn test_bins() -> PathBuf {
     PathBuf::from(
         std::env::var("ALTSHIM_TEST_BINS")
-            .expect("ALTSHIM_TEST_BINS must point at a dir with altshim-shimhost.exe + argv-echo.exe"),
+            .expect("ALTSHIM_TEST_BINS must point at a dir with altshim.exe + argv-echo.exe"),
     )
 }
 
@@ -53,7 +53,7 @@ impl Shim {
         let _ = std::fs::remove_dir_all(&tmp);
         let shims = tmp.join("shims");
         std::fs::create_dir_all(&shims).unwrap();
-        copy_retry(&bins.join("altshim-shimhost.exe"), &shims.join(format!("{name}.exe")));
+        copy_retry(&bins.join("altshim.exe"), &shims.join(format!("{name}.exe")));
         let cfg = tmp.join("shims.toml");
         std::fs::write(
             &cfg,

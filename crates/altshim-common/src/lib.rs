@@ -23,6 +23,10 @@ pub struct ShimEntry {
     // strict = true disables the unmapped-verb PATH fallthrough (spec §6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strict: Option<bool>,
+    // v0.2: crate semver stamped at apply() time; entries without it (v0.1.0)
+    // are stale until the first new `scan --apply` refreshes them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

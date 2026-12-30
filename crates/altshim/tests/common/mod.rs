@@ -4,15 +4,35 @@ use std::process::Command;
 
 #[allow(dead_code)]
 pub fn copy_retry(src: &std::path::Path, dst: &std::path::Path) {
-    for i in 0..10 {
+    for i in 0..20 {
         match std::fs::copy(src, dst) {
             Ok(_) => return,
-            Err(e) if e.raw_os_error() == Some(32) && i < 9 => {
-                std::thread::sleep(std::time::Duration::from_millis(200));
+            Err(e) if e.raw_os_error() == Some(32) && i < 19 => {
+                std::thread::sleep(std::time::Duration::from_millis(500));
             }
             Err(e) => panic!("copy {src:?} -> {dst:?}: {e}"),
         }
     }
+}
+
+/// Path of the built altshim.exe: ALTSHIM_TEST_BINS dir, or the test exe's
+/// own directory (CI/local builds keep them side by side).
+#[allow(dead_code)]
+pub fn built_exe() -> std::path::PathBuf {
+    if let Some(b) = std::env::var_os("ALTSHIM_TEST_BINS") {
+        return std::path::PathBuf::from(b).join("altshim.exe");
+    }
+    // CI/local builds keep bins and test exes side by side...
+    let sibling = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("altshim.exe");
+    if sibling.exists() {
+        return sibling;
+    }
+    // ...plain same-host runs can use the compile-time path.
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_altshim"))
 }
 
 /// True only when wsl.exe exists AND a distro is installed (CI runners ship a

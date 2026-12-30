@@ -24,7 +24,7 @@ fn strict_enabled() -> bool {
 fn shadow_of(name: &str) -> Option<PathBuf> {
     let shim_dir = home_dir().join("shims");
     std::env::split_paths(&std::env::var_os("PATH")?)
-        .filter(|d| d != &shim_dir)
+        .filter(|d| !crate::detect::same_dir(d, &shim_dir))
         .find_map(|d| {
             for cand in [format!("{name}.exe"), name.to_string()] {
                 let p = d.join(cand);
@@ -72,6 +72,9 @@ pub fn status() -> String {
         if strict_enabled() { "on" } else { "off" }
     ));
     out.push_str("shim      target (+version)              shadows\n");
+    let crate_version = env!("CARGO_PKG_VERSION");
+    let mut stale = 0usize;
+    let total = cfg.shims.len();
     if cfg.shims.is_empty() {
         out.push_str("  (no shims — run `altshim scan`)\n");
     }
@@ -86,6 +89,10 @@ pub fn status() -> String {
             "{name:<9} {}{version:<22} {shadow}\n",
             e.target
         ));
+        if e.version != crate_version {
+            stale += 1;
+            out.push_str("          STALE — run: altshim scan --apply\n");
+        }
         if e.kind == Kind::Wsl {
             out.push_str(
                 "          wsl shim: ~390 ms/call warm (~4.6 s cold); interactive Ctrl+C works at the console, piped automation can't interrupt (WSL#42362)\n",
@@ -97,6 +104,9 @@ pub fn status() -> String {
                 e.domain.trim_start_matches("disabled:")
             ));
         }
+    }
+    if total > 0 {
+        out.push_str(&format!("\n{stale} of {total} shims stale\n"));
     }
     out
 }

@@ -1,12 +1,18 @@
 use altshim_common::{Kind, Mapping, ShimConfig, ShimEntry};
 use std::path::{Path, PathBuf};
 
-// Shim name from our own executable filename (strip .exe, case-insensitive).
+// Shim name from a filename: lowercase FIRST, then strip .exe (mirrors
+// role()) so a copy named NPM.EXE maps to the "npm" config entry.
+fn shim_name_from(filename: &str) -> Option<String> {
+    let base = filename.to_lowercase();
+    let base = base.strip_suffix(".exe").unwrap_or(&base);
+    (!base.is_empty()).then(|| base.to_string())
+}
+
 fn shim_name() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let fname = exe.file_name()?.to_str()?;
-    let base = fname.strip_suffix(".exe").unwrap_or(fname);
-    (!base.is_empty()).then(|| base.to_lowercase())
+    shim_name_from(fname)
 }
 
 fn config_path() -> PathBuf {
@@ -456,7 +462,8 @@ fn run(spec: CommandSpec, shim: &str, root: &str) -> i32 {
     }
 }
 
-fn main() {
+// Shim-mode entry (single binary: any filename other than altshim[.exe]).
+pub fn main_flow() {
     let name = shim_name().unwrap_or_else(|| {
         FailLoud {
             shim: "unknown".into(),
@@ -568,5 +575,21 @@ mod translate_path_tests {
     fn plain_args_are_not_translatable() {
         assert_eq!(translate_path("--flag", "/mnt"), None);
         assert_eq!(translate_path("/mnt/already/linux", "/mnt"), None);
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    // Final-review I2: shim_name must mirror role()'s case handling —
+    // lowercase FIRST, then strip .exe — so a copy named NPM.EXE maps to the
+    // "npm" config entry, not "npm.exe".
+    #[test]
+    fn shim_name_lowercases_before_stripping() {
+        assert_eq!(shim_name_from("npm.exe").as_deref(), Some("npm"));
+        assert_eq!(shim_name_from("NPM.EXE").as_deref(), Some("npm"));
+        assert_eq!(shim_name_from("AltShim.EXE").as_deref(), Some("altshim"));
+        assert_eq!(shim_name_from("gcc").as_deref(), Some("gcc"));
     }
 }

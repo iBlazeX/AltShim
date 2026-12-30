@@ -1,0 +1,78 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test-windows:
+    # Windows proof gate: the full suite runs natively (cfg(windows) included).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --workspace
+      - name: Point tests at the built binaries
+        run: |
+          "ALTSHIM_TEST_BINS=$env:GITHUB_WORKSPACE\target\debug" >> $env:GITHUB_ENV
+      - run: cargo test --workspace
+
+  x64:
+    runs-on: windows-latest
+    needs: test-windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - run: cp target/release/altshim.exe altshim-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: altshim-x64
+          path: altshim-x64.exe
+
+  arm64:
+    # aarch64-pc-windows-gnu is not a built-in rustc target; gnullvm +
+    # llvm-mingw is the proved recipe (v1 ledger, llvm-mingw 20261215).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-pc-windows-gnullvm
+      - name: Install llvm-mingw
+        run: |
+          curl -sSL -o /tmp/lm.tar.xz \
+            https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz
+          mkdir -p "$HOME/llvm-mingw"
+          tar xf /tmp/lm.tar.xz -C "$HOME/llvm-mingw" --strip-components=1
+          echo "$HOME/llvm-mingw/bin" >> "$GITHUB_PATH"
+      - name: Build aarch64 release
+        run: |
+          CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER="$HOME/llvm-mingw/bin/aarch64-w64-mingw32-gcc" \
+          RUSTFLAGS="-C target-feature=+crt-static" \
+          cargo build --release --target aarch64-pc-windows-gnullvm
+      - run: cp target/aarch64-pc-windows-gnullvm/release/altshim.exe altshim-arm64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: altshim-arm64
+          path: altshim-arm64.exe
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [x64, arm64]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: altshim-x64
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: altshim-arm64
+          path: .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            altshim-x64.exe
+            altshim-arm64.exe
+          prerelease: ${{ contains(github.ref_name, 'rc') }}

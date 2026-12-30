@@ -4,6 +4,8 @@ use altshim::detect::{probe, wsl_probe};
 use altshim::plan::build_plan;
 use std::path::PathBuf;
 
+mod shim;
+
 const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
 const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
 const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
@@ -23,7 +25,38 @@ fn usage() -> ! {
     std::process::exit(2);
 }
 
+// Single binary (v0.2): role from our own filename — "altshim" (any case,
+// with or without .exe) runs the CLI; any other name runs shim mode.
+pub enum Role {
+    Cli,
+    Shim,
+}
+
+pub fn role() -> Role {
+    let exe = std::env::current_exe()
+        .map(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    let base = exe.to_lowercase();
+    let base = base.strip_suffix(".exe").unwrap_or(&base);
+    if base == "altshim" {
+        Role::Cli
+    } else {
+        Role::Shim
+    }
+}
+
 fn main() {
+    match role() {
+        Role::Cli => cli_main(),
+        Role::Shim => shim::main_flow(),
+    }
+}
+
+fn cli_main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("scan") => scan(&args[1..]),
@@ -70,12 +103,26 @@ fn scan(args: &[String]) {
             "--force" => force = true,
             "--to" => {
                 i += 1;
-                to_flag = Some(args.get(i).cloned()).flatten();
+                match args.get(i) {
+                    Some(v) => to_flag = Some(v.clone()),
+                    None => {
+                        eprintln!("altshim: --to requires a value");
+                        std::process::exit(2);
+                    }
+                }
             }
             "--domain" => {
                 i += 1;
-                if args.get(i).map(String::as_str) == Some("wsl") {
-                    wsl_domain = true;
+                match args.get(i).map(String::as_str) {
+                    Some("wsl") => wsl_domain = true,
+                    Some(other) => {
+                        eprintln!("altshim: unknown --domain value: {other} (expected wsl)");
+                        std::process::exit(2);
+                    }
+                    None => {
+                        eprintln!("altshim: --domain requires a value");
+                        std::process::exit(2);
+                    }
                 }
             }
             other => {
@@ -154,6 +201,12 @@ fn scan(args: &[String]) {
         match apply(&plan, force) {
             Ok(r) => {
                 println!("  applied {} shim(s)", r.created.len());
+                for name in &r.removed {
+                    println!("  removed: {name} (target gone)");
+                }
+                for name in &r.left_disabled {
+                    println!("  left disabled: {name} (altshim enable <domain> restores it)");
+                }
                 if let Some(msg) = r.path_message {
                     println!("{msg}");
                 }

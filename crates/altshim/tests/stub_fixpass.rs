@@ -9,7 +9,7 @@ use std::process::Command;
 fn test_bins() -> PathBuf {
     PathBuf::from(
         std::env::var("ALTSHIM_TEST_BINS")
-            .expect("ALTSHIM_TEST_BINS must point at altshim-shimhost.exe + argv-echo.exe"),
+            .expect("ALTSHIM_TEST_BINS must point at altshim.exe + argv-echo.exe"),
     )
 }
 
@@ -59,7 +59,7 @@ impl Shim {
             }
         };
         copy_retry(
-            &test_bins().join("altshim-shimhost.exe"),
+            &test_bins().join("altshim.exe"),
             shims.join(format!("{name}.exe")),
         );
         // a same-named binary OUTSIDE the shim dir: the fallthrough target

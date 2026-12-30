@@ -16,8 +16,25 @@ user-supplied mapping table. bun/uv pairs ship first.
 
 ## Install
 
-1. Copy `altshim.exe` and `altshim-shimhost.exe` anywhere on your PATH
-   (they are independent).
+One line (PowerShell):
+
+```
+irm https://raw.githubusercontent.com/iBlazeX/AltShim/master/scripts/install.ps1 | iex
+```
+
+This downloads the right-arch `altshim.exe` from the latest release into
+`%LOCALAPPDATA%\Programs\AltShim`, runs `altshim scan --apply`, and prints
+the PATH snippet. It **never edits PATH itself**; pass `-AddToPath` if you
+want the installer to append the shim dir to your User PATH (the one
+documented, user-initiated exception):
+
+```
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/iBlazeX/AltShim/master/scripts/install.ps1))) -Destination <dir> -AddToPath
+```
+
+Manual install (single binary — one exe is both CLI and shim):
+
+1. Copy `altshim.exe` anywhere (e.g. `%LOCALAPPDATA%\Programs\AltShim`).
 2. Run:
 
 ```
@@ -27,6 +44,10 @@ altshim scan --apply    # writes shim copies + %LOCALAPPDATA%\altshim\shims.toml
 
 3. If the shim dir is not on PATH, altshim prints the exact PowerShell and
    cmd snippets to add it. **altshim never edits PATH itself.**
+
+Upgrading: repeat the install one-liner (or run `altshim scan --apply`
+after replacing `altshim.exe`) — every shim copy is refreshed and
+re-stamped; `altshim status` reports `N of M shims stale` until then.
 
 ## Commands
 

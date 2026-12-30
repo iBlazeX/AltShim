@@ -24,7 +24,6 @@ jobs:
       - name: Point tests at the built binaries
         run: |
           "ALTSHIM_TEST_BINS=$env:GITHUB_WORKSPACE\target\debug" >> $env:GITHUB_ENV
-          "ALTSHIM_STUB_EXE=$env:GITHUB_WORKSPACE\target\debug\altshim-shimhost.exe" >> $env:GITHUB_ENV
       - run: cargo test --workspace
       - name: Release build (MSVC smoke)
         run: cargo build --release

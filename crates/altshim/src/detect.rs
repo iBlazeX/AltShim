@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, Clone)]
@@ -20,11 +20,21 @@ fn shim_dir() -> Option<PathBuf> {
     Some(base.join("shims"))
 }
 
-fn find_on_path(name: &str) -> Option<PathBuf> {
+// Case-insensitive directory equality with a canonicalize-first pass; when
+// canonicalize fails (disconnected drives) the raw compare stays
+// case-insensitive — minors #4/#6.
+pub fn same_dir(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase(),
+    }
+}
+
+pub fn find_on_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let skip = shim_dir();
     for dir in std::env::split_paths(&path) {
-        if skip.as_ref().map(|s| s == &dir).unwrap_or(false) {
+        if skip.as_ref().map(|s| same_dir(s, &dir)).unwrap_or(false) {
             continue;
         }
         for cand in [format!("{name}.exe"), name.to_string()] {
@@ -112,5 +122,39 @@ fn locate_wsl() -> Option<PathBuf> {
     } else {
         // Non-Windows dev host: only succeed if a wsl.exe is literally on PATH.
         find_on_path("wsl")
+    }
+}
+
+#[cfg(test)]
+mod same_dir_tests {
+    use super::*;
+    use std::path::Path;
+
+    // Case-insensitive equality with a canonicalize-first pass; when
+    // canonicalize fails (disconnected drives) the raw compare must still be
+    // case-insensitive — minors #4/#6.
+    #[test]
+    fn same_dir_matches_case_insensitively_without_canonicalize() {
+        let a = Path::new("/definitely-not-a-real-dir/Shims");
+        let b = Path::new("/definitely-not-a-real-dir/SHIMS");
+        assert!(same_dir(a, b));
+        assert!(same_dir(Path::new("/x"), Path::new("/x")));
+    }
+
+    #[test]
+    fn same_dir_distinguishes_real_different_dirs() {
+        let a = std::env::temp_dir().join(format!("sd-a-{}", std::process::id()));
+        let b = std::env::temp_dir().join(format!("sd-b-{}", std::process::id()));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        assert!(!same_dir(&a, &b));
+        // Same dir via a differently-cased-but-equivalent spelling on a real
+        // path: canonicalize normalizes it where the FS is case-insensitive;
+        // on Linux the raw fallback still says equal.
+        let a_up_buf = a.to_string_lossy().to_uppercase();
+        let a_up = Path::new(&a_up_buf);
+        assert!(same_dir(&a, a_up));
+        std::fs::remove_dir_all(&a).unwrap();
+        std::fs::remove_dir_all(&b).unwrap();
     }
 }
