@@ -161,17 +161,22 @@ while ($true) {
     Write-Host " shims       : $script:ShimDir"
     Write-Host "===============================================" -ForegroundColor Cyan
     Write-Host " [1] Install / update + apply shims      (default)"
-    Write-Host " [2] Add shim dir to User PATH"
-    Write-Host " [3] Enable WSL domain and apply         (shim linux tools)"
-    Write-Host " [4] Status"
-    Write-Host " [5] Uninstall shims + config"
-    Write-Host " [6] Exit"
+    Write-Host " [2] Scan (dry run - show what would be shimmed)"
+    Write-Host " [3] Add shim dir to User PATH"
+    Write-Host " [4] Enable WSL domain and apply         (shim linux tools)"
+    Write-Host " [5] Status"
+    Write-Host " [6] Uninstall shims + config"
+    Write-Host " [7] Exit"
     $choice = Read-Host "Choose an option [1]"
     if (-not $choice) { $choice = "1" }
     switch ($choice) {
         "1" { Do-Install }
-        "2" { Add-ShimDirToPath }
-        "3" {
+        "2" {
+            $exe = Join-Path $Destination "altshim.exe"
+            if (Test-Path $exe) { & $exe scan } else { Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red }
+        }
+        "3" { Add-ShimDirToPath }
+        "4" {
             $exe = Join-Path $Destination "altshim.exe"
             if (-not (Test-Path $exe)) {
                 Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red
@@ -179,12 +184,12 @@ while ($true) {
                 & $exe scan --domain wsl --apply
             }
         }
-        "4" {
+        "5" {
             $exe = Join-Path $Destination "altshim.exe"
             if (Test-Path $exe) { & $exe status } else { Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red }
         }
-        "5" { Do-Uninstall }
-        "6" { return }
+        "6" { Do-Uninstall }
+        "7" { return }
         default { Write-Host "unknown option: $choice" -ForegroundColor Red }
     }
 }
