@@ -20,7 +20,7 @@ fn shim_dir() -> Option<PathBuf> {
     Some(base.join("shims"))
 }
 
-fn find_on_path(name: &str) -> Option<PathBuf> {
+pub fn find_on_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     let skip = shim_dir();
     for dir in std::env::split_paths(&path) {

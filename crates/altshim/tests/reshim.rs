@@ -43,12 +43,22 @@ fn load_config(home: &Path) -> ShimConfig {
     ShimConfig::load(&home.join("shims.toml")).unwrap()
 }
 
-fn with_home<T>(home: &Path, stub: &Path, f: impl FnOnce() -> T) -> T {
+fn with_home<T>(home: &Path, stub: &Path, path_dir: &Path, f: impl FnOnce() -> T) -> T {
     let _g = ENV_LOCK.lock().unwrap();
     let old_home = std::env::var("ALTSHIM_HOME").ok();
     let old_stub = std::env::var("ALTSHIM_STUB_EXE").ok();
+    let old_path = std::env::var("PATH").ok();
     std::env::set_var("ALTSHIM_HOME", home);
     std::env::set_var("ALTSHIM_STUB_EXE", stub);
+    // The fixtures model a real install: the target tool IS on PATH (a real
+    // v0.1.0 shim only exists because its target was installed).
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths([path_dir, Path::new("/usr/bin")])
+            .unwrap()
+            .to_str()
+            .unwrap(),
+    );
     let out = f();
     match old_home {
         Some(h) => std::env::set_var("ALTSHIM_HOME", h),
@@ -57,6 +67,10 @@ fn with_home<T>(home: &Path, stub: &Path, f: impl FnOnce() -> T) -> T {
     match old_stub {
         Some(s) => std::env::set_var("ALTSHIM_STUB_EXE", s),
         None => std::env::remove_var("ALTSHIM_STUB_EXE"),
+    }
+    match old_path {
+        Some(p) => std::env::set_var("PATH", p),
+        None => std::env::remove_var("PATH"),
     }
     out
 }
@@ -76,6 +90,8 @@ fn reshim_restores_garbage_and_stamps_version() {
     let home = fixture("garbage");
     let stub = home.join("the-real-altshim.exe");
     std::fs::write(&stub, b"ALTSHIM-BINARY-BYTES").unwrap();
+    let path_dir = fixture("pathdir-garbage");
+    std::fs::write(path_dir.join("bun.exe"), b"x").unwrap();
     write_config(
         &home,
         "[shims.npm]\nkind = \"forward\"\ntarget = \"bun.exe\"\ndomain = \"js\"\n",
@@ -83,7 +99,7 @@ fn reshim_restores_garbage_and_stamps_version() {
     let shim_file = home.join("shims/npm.exe");
     std::fs::write(&shim_file, b"garbage-from-an-old-build").unwrap();
 
-    with_home(&home, &stub, || {
+    with_home(&home, &stub, &path_dir, || {
         apply(&empty_plan(), false).unwrap();
     });
 
@@ -100,6 +116,8 @@ fn status_flags_stale_entries_and_counts() {
     let home = fixture("status");
     let stub = home.join("the-real-altshim.exe");
     std::fs::write(&stub, b"x").unwrap();
+    let path_dir = fixture("pathdir-status");
+    std::fs::write(path_dir.join("bun.exe"), b"x").unwrap();
     write_config(
         &home,
         &format!(
@@ -108,12 +126,12 @@ fn status_flags_stale_entries_and_counts() {
         ),
     );
 
-    let out = with_home(&home, &stub, || altshim::status::status());
+    let out = with_home(&home, &stub, &path_dir, || altshim::status::status());
     assert!(out.contains("STALE — run: altshim scan --apply"), "out: {out}");
     assert!(out.contains("1 of 2 shims stale"), "out: {out}");
 
     // After a reshim nothing is stale.
-    with_home(&home, &stub, || {
+    with_home(&home, &stub, &path_dir, || {
         apply(&empty_plan(), false).unwrap();
         let out = altshim::status::status();
         assert!(out.contains("0 of 2 shims stale"), "out: {out}");
@@ -128,6 +146,8 @@ fn downgraded_entry_is_stale_until_reshim() {
     let home = fixture("downgraded");
     let stub = home.join("the-real-altshim.exe");
     std::fs::write(&stub, b"x").unwrap();
+    let path_dir = fixture("pathdir-downgraded");
+    std::fs::write(path_dir.join("bun.exe"), b"x").unwrap();
     write_config(
         &home,
         &format!(
@@ -136,11 +156,11 @@ fn downgraded_entry_is_stale_until_reshim() {
     );
     std::fs::write(home.join("shims/yarn.exe"), b"x").unwrap();
 
-    let out = with_home(&home, &stub, || altshim::status::status());
+    let out = with_home(&home, &stub, &path_dir, || altshim::status::status());
     assert!(out.contains("yarn"), "out: {out}");
     assert!(out.contains("STALE"), "out: {out}");
 
-    with_home(&home, &stub, || {
+    with_home(&home, &stub, &path_dir, || {
         apply(&empty_plan(), false).unwrap();
         let cfg = load_config(&home);
         assert_eq!(cfg.shims["yarn"].version, VERSION);

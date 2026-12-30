@@ -187,6 +187,9 @@ fn scan(args: &[String]) {
         match apply(&plan, force) {
             Ok(r) => {
                 println!("  applied {} shim(s)", r.created.len());
+                for name in &r.removed {
+                    println!("  removed: {name} (target gone)");
+                }
                 if let Some(msg) = r.path_message {
                     println!("{msg}");
                 }

@@ -1,5 +1,5 @@
 use crate::plan::ScanPlan;
-use altshim_common::ShimConfig;
+use altshim_common::{Kind, ShimConfig};
 use std::path::PathBuf;
 
 #[derive(Debug, Default)]
@@ -7,6 +7,8 @@ pub struct ApplyReport {
     pub created: Vec<String>,
     pub conflicts_reported: Vec<String>,
     pub path_message: Option<String>,
+    // minor #1: shims whose target tool no longer probes as installed.
+    pub removed: Vec<String>,
 }
 
 fn home_dir() -> PathBuf {
@@ -39,6 +41,26 @@ pub fn apply(plan: &ScanPlan, force: bool) -> std::io::Result<ApplyReport> {
         Err(_) => ShimConfig::default(),
     };
     let mut report = ApplyReport::default();
+
+    // Orphan cleanup (minor #1): a shim whose target tool no longer probes as
+    // installed is deleted (file + config entry) and reported. WSL shims are
+    // exempt — their targets live inside the distro, not on Windows PATH —
+    // and disabled entries are left alone (they are intact installs).
+    let mut orphans: Vec<String> = Vec::new();
+    for (name, entry) in &cfg.shims {
+        if entry.kind == Kind::Wsl || entry.domain.starts_with("disabled:") {
+            continue;
+        }
+        let bare = entry.target.trim_end_matches(".exe");
+        if crate::detect::find_on_path(bare).is_none() {
+            orphans.push(name.clone());
+        }
+    }
+    for name in &orphans {
+        let _ = std::fs::remove_file(shims.join(format!("{name}.exe")));
+        cfg.shims.remove(name);
+        report.removed.push(name.clone());
+    }
 
     for c in &plan.create {
         let conflicted = plan.conflicts.iter().any(|x| x.name == c.name);
