@@ -178,11 +178,21 @@ fn build_plan_skips_pairs_without_tables_with_hint() {
         assert!(plan.create.is_empty());
         assert_eq!(plan.skipped.len(), 4);
         for s in &plan.skipped {
-            assert!(
-                s.why.contains("no mapping") || s.why.contains("bunx"),
-                "hint missing: {}",
-                s.why
-            );
+            match s.name.as_str() {
+                // v0.2.1: names WITH pair tables say which alternatives to
+                // install; names WITHOUT any table keep the override hint.
+                "npm" | "pnpm" | "yarn" => assert!(
+                    s.why.contains("needs one of:"),
+                    "hint missing: {}",
+                    s.why
+                ),
+                "npx" => assert!(s.why.contains("bun"), "hint missing: {}", s.why),
+                _ => assert!(
+                    s.why.contains("no mapping table"),
+                    "hint missing: {}",
+                    s.why
+                ),
+            }
         }
     });
 }
@@ -245,4 +255,62 @@ fn explicit_pin_or_to_without_pair_table_is_a_loud_skip() {
             skip.why
         );
     });
+}
+
+// v0.2.1 defect 1: skip messages must be domain-correct and actionable.
+// pip is a *from*-tool in the python domain; it must never appear as a
+// routing target for js names ("no mapping for npm → pip" must be
+// impossible), and the message must say what to install instead.
+#[test]
+fn skip_messages_are_domain_correct_and_actionable() {
+    let tables = repo_mappings();
+    let mut probes: Vec<ToolProbe> = ["npm", "pnpm", "yarn", "npx", "virtualenv", "venv"]
+        .iter()
+        .map(|n| ToolProbe { name: (*n).to_string(), path: None, version: None })
+        .collect();
+    probes.push(ToolProbe {
+        name: "pip".into(),
+        path: Some(PathBuf::from("/x/pip")),
+        version: None,
+    });
+    let plan = build_plan(
+        &probes,
+        &["npm", "pnpm", "yarn", "npx", "virtualenv", "venv", "pip"],
+        &tables,
+        &BTreeMap::new(),
+        None,
+        false,
+        false,
+        false,
+        &[],
+    )
+    .unwrap();
+
+    let npm = plan.skipped.iter().find(|s| s.name == "npm").unwrap();
+    assert!(
+        npm.why.contains("bun, pnpm, yarn"),
+        "npm skip must name the js alternatives, got: {}",
+        npm.why
+    );
+    assert!(
+        !npm.why.contains("pip"),
+        "pip must not appear as an npm target, got: {}",
+        npm.why
+    );
+    assert!(
+        npm.why.contains("re-run altshim scan --apply"),
+        "npm skip must be actionable, got: {}",
+        npm.why
+    );
+
+    let venv = plan.skipped.iter().find(|s| s.name == "venv").unwrap();
+    assert!(
+        venv.why.contains("uv"),
+        "venv skip must name uv, got: {}",
+        venv.why
+    );
+
+    // pip itself is a conflict (installed, in shim_names, no --force)
+    assert!(plan.conflicts.iter().any(|c| c.name == "pip"));
+    assert!(plan.create.is_empty(), "nothing routable with only pip installed");
 }

@@ -1,6 +1,6 @@
 use altshim::apply::apply;
 use altshim::config::{load_tables, read_pins};
-use altshim::detect::{probe, wsl_probe};
+use altshim::detect::{probe, wsl_available, wsl_probe};
 use altshim::plan::build_plan;
 use std::path::PathBuf;
 
@@ -136,11 +136,13 @@ fn scan(args: &[String]) {
     let mut names: Vec<&str> = JS_NAMES.to_vec();
     names.extend_from_slice(PY_NAMES);
     let mut probes = probe(&names);
-    let mut wsl_available = false;
+    // v0.2.1 defect 3: availability is probed ALWAYS (it used to be probed
+    // only when the opt-in wsl domain was enabled, so a default scan printed
+    // "wsl available: false" on machines that have WSL).
+    let wsl_available = wsl_available();
     let mut wsl_tools: Vec<String> = Vec::new();
-    if wsl_domain {
+    if wsl_domain && wsl_available {
         if let Some(w) = wsl_probe(WSL_NAMES) {
-            wsl_available = true;
             wsl_tools = w.iter().map(|t| t.name.clone()).collect();
         }
     }
@@ -195,7 +197,13 @@ fn scan(args: &[String]) {
     for s in &plan.skipped {
         println!("  skip {}: {}", s.name, s.why);
     }
-    println!("  wsl available: {}", plan.wsl_available);
+    if plan.wsl_available && !wsl_domain {
+        println!(
+            "  wsl available: true (domain not enabled — re-run with --domain wsl to shim linux tools)"
+        );
+    } else {
+        println!("  wsl available: {}", plan.wsl_available);
+    }
 
     if do_apply {
         match apply(&plan, force) {
