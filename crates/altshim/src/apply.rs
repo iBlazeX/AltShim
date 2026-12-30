@@ -9,6 +9,8 @@ pub struct ApplyReport {
     pub path_message: Option<String>,
     // minor #1: shims whose target tool no longer probes as installed.
     pub removed: Vec<String>,
+    // final review I3: create requests that hit a disabled domain.
+    pub left_disabled: Vec<String>,
 }
 
 fn home_dir() -> PathBuf {
@@ -68,8 +70,16 @@ pub fn apply(plan: &ScanPlan, force: bool) -> std::io::Result<ApplyReport> {
             report.conflicts_reported.push(c.name.clone());
             continue;
         }
-        let dst = shims.join(format!("{}.exe", c.name));
-        std::fs::copy(&stub, &dst)?;
+        // Final-review I3: never re-enable a disabled domain.
+        if cfg
+            .shims
+            .get(&c.name)
+            .map(|e| e.domain.starts_with("disabled:"))
+            .unwrap_or(false)
+        {
+            report.left_disabled.push(c.name.clone());
+            continue;
+        }
         cfg.shims.insert(c.name.clone(), c.entry.clone());
         report.created.push(c.name.clone());
     }
@@ -84,6 +94,11 @@ pub fn apply(plan: &ScanPlan, force: bool) -> std::io::Result<ApplyReport> {
     // stale and status keeps telling the user to re-run; the rest succeed).
     let version = env!("CARGO_PKG_VERSION").to_string();
     for (name, entry) in cfg.shims.iter_mut() {
+        // Disabled entries keep their file as-is; the stub refuses them until
+        // `enable` (final review I3).
+        if entry.domain.starts_with("disabled:") {
+            continue;
+        }
         let dst = shims.join(format!("{name}.exe"));
         let tmp = shims.join(format!("{name}.exe.tmp"));
         if std::fs::copy(&stub, &tmp).and_then(|_| std::fs::rename(&tmp, &dst)).is_ok() {

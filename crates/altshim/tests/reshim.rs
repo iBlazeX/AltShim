@@ -166,3 +166,71 @@ fn downgraded_entry_is_stale_until_reshim() {
         assert_eq!(cfg.shims["yarn"].version, VERSION);
     });
 }
+
+// Final-review I1: a create destination that cannot be written (a running
+// shim locks its file on Windows; here a directory stands in for the lock)
+// must not abort the whole apply — the entry still lands in the config and
+// the file copy is skipped like any other locked shim.
+#[test]
+fn apply_survives_a_locked_create_destination() {
+    let home = fixture("locked-create");
+    let stub = home.join("the-real-altshim.exe");
+    std::fs::write(&stub, b"stub").unwrap();
+    let path_dir = fixture("pathdir-locked");
+    std::fs::write(path_dir.join("bun.exe"), b"x").unwrap();
+    // A directory where npm.exe would be copied = unwritable destination.
+    std::fs::create_dir_all(home.join("shims/npm.exe")).unwrap();
+
+    let plan = ScanPlan {
+        create: vec![altshim::plan::CreateEntry {
+            name: "npm".into(),
+            entry: entry(Kind::Forward, "bun.exe", "js", VERSION),
+        }],
+        conflicts: vec![],
+        skipped: vec![],
+        path_missing: false,
+        wsl_available: false,
+    };
+    let report = with_home(&home, &stub, &path_dir, || apply(&plan, false).unwrap());
+    assert_eq!(report.created, ["npm"]);
+    let cfg = load_config(&home);
+    assert_eq!(cfg.shims["npm"].version, VERSION, "config still stamped");
+}
+
+// Final-review I3: scan --apply must never re-enable a domain the user
+// disabled — the create loop keeps the disabled entry and the refresh loop
+// leaves its file alone.
+#[test]
+fn apply_never_reenables_a_disabled_domain() {
+    let home = fixture("disabled-preserve");
+    let stub = home.join("the-real-altshim.exe");
+    std::fs::write(&stub, b"stub").unwrap();
+    let path_dir = fixture("pathdir-disabled");
+    std::fs::write(path_dir.join("bun.exe"), b"x").unwrap();
+    write_config(
+        &home,
+        "[shims.npm]\nkind = \"forward\"\ntarget = \"bun.exe\"\ndomain = \"disabled:js\"\nversion = \"0.1.0\"\n",
+    );
+    let shim_file = home.join("shims/npm.exe");
+    std::fs::write(&shim_file, b"old-disabled-binary").unwrap();
+
+    let plan = ScanPlan {
+        create: vec![altshim::plan::CreateEntry {
+            name: "npm".into(),
+            entry: entry(Kind::Forward, "bun.exe", "js", VERSION),
+        }],
+        conflicts: vec![],
+        skipped: vec![],
+        path_missing: false,
+        wsl_available: false,
+    };
+    let report = with_home(&home, &stub, &path_dir, || apply(&plan, false).unwrap());
+    assert_eq!(report.left_disabled, ["npm"], "report: {:?}", report.left_disabled);
+    let cfg = load_config(&home);
+    assert_eq!(cfg.shims["npm"].domain, "disabled:js", "must stay disabled");
+    assert_eq!(
+        std::fs::read(&shim_file).unwrap(),
+        b"old-disabled-binary",
+        "disabled shim file must not be refreshed"
+    );
+}

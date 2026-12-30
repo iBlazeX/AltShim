@@ -204,6 +204,9 @@ fn scan(args: &[String]) {
                 for name in &r.removed {
                     println!("  removed: {name} (target gone)");
                 }
+                for name in &r.left_disabled {
+                    println!("  left disabled: {name} (altshim enable <domain> restores it)");
+                }
                 if let Some(msg) = r.path_message {
                     println!("{msg}");
                 }
