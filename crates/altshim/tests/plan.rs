@@ -314,3 +314,45 @@ fn skip_messages_are_domain_correct_and_actionable() {
     assert!(plan.conflicts.iter().any(|c| c.name == "pip"));
     assert!(plan.create.is_empty(), "nothing routable with only pip installed");
 }
+
+// v0.3.2: an explicit pin overrides the conflict gate — mapping a natively
+// installed tool (pip -> uv) creates the shim and shadows the installed one.
+#[test]
+fn pin_overrides_conflict_gate_for_installed_name() {
+    let tables = repo_mappings();
+    let probes = vec![
+        ToolProbe { name: "pip".into(), path: Some(PathBuf::from("/x/pip")), version: None },
+        ToolProbe { name: "uv".into(), path: Some(PathBuf::from("/x/uv")), version: None },
+    ];
+    let mut pins = BTreeMap::new();
+    pins.insert("pip".to_string(), "uv".to_string());
+    let plan = build_plan(
+        &probes,
+        &["pip", "virtualenv", "venv"],
+        &tables,
+        &pins,
+        None,
+        false,
+        false,
+        false, // force = false: the pin alone must be enough
+        &[],
+    )
+    .unwrap();
+    assert!(
+        plan.create.iter().any(|c| c.name == "pip" && c.entry.target == "uv"),
+        "pinned installed name must be shimmed: {:?}",
+        plan.create
+    );
+    assert!(
+        !plan.conflicts.iter().any(|c| c.name == "pip"),
+        "pinned name must not be reported as a conflict: {:?}",
+        plan.conflicts
+    );
+    // unpinned installed names are still conflicts
+    let probes2 = vec![
+        ToolProbe { name: "pip".into(), path: Some(PathBuf::from("/x/pip")), version: None },
+        ToolProbe { name: "uv".into(), path: Some(PathBuf::from("/x/uv")), version: None },
+    ];
+    let plan2 = build_plan(&probes2, &["pip"], &tables, &BTreeMap::new(), None, false, false, false, &[]).unwrap();
+    assert!(plan2.conflicts.iter().any(|c| c.name == "pip"));
+}

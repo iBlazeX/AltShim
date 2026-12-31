@@ -49,6 +49,7 @@ pub fn collect_choices(
     _tables: &std::collections::BTreeMap<(String, String), altshim_common::Mapping>,
     wsl_available: bool,
     wsl_found: &[String],
+    current: &std::collections::BTreeMap<String, String>,
 ) -> MapChoices {
     let mut out = MapChoices::default();
 
@@ -56,7 +57,15 @@ pub fn collect_choices(
     // bun, per the v0.2 ruling).
     {
         let (label, names, targets) = &groups().js;
-        let mut q = format!("Map {} ({}) to:\n", label, names.join(", "));
+        let cur = |n: &str| match current.get(n) {
+            Some(t) => format!(" (currently -> {t})"),
+            None => String::new(),
+        };
+        let mut q = format!(
+            "Map {} ({}) to:\n",
+            label,
+            names.iter().map(|n| format!("{n}{}", cur(n))).collect::<Vec<_>>().join(", ")
+        );
         let mut ordered: Vec<&&str> = targets.iter().collect();
         // installed candidates first
         ordered.sort_by_key(|t| match installed_version(probes, t) {
@@ -93,13 +102,19 @@ pub fn collect_choices(
     // it is routable like the rest).
     {
         let (label, names, targets) = &groups().python;
-        let routable: Vec<&str> = names
-            .iter()
-            .copied()
-            .filter(|n| installed_version(probes, n).is_none())
-            .collect();
+        // v0.3.2: natively installed names (pip) are offered too -- choosing
+        // one shadows it (the plan's pin-override handles the conflict gate).
+        let cur = |n: &str| match current.get(n) {
+            Some(t) => format!(" (currently -> {t})"),
+            None => String::new(),
+        };
+        let routable: Vec<&str> = names.to_vec();
         if !routable.is_empty() {
-            let mut q = format!("Map {} ({}) to:\n", label, routable.join(", "));
+            let mut q = format!(
+            "Map {} ({}) to:\n",
+            label,
+            routable.iter().map(|n| format!("{n}{}", cur(n))).collect::<Vec<_>>().join(", ")
+        );
             let mut ordered: Vec<&&str> = targets.iter().collect();
             ordered.sort_by_key(|t| match installed_version(probes, t) {
                 Some(_) => 0,
@@ -240,7 +255,7 @@ mod tests {
                 i.set(n + 1);
                 answers.get(n).map(|s| s.to_string()).unwrap_or_default()
             },
-            &probes, &tables(), true, &["gcc".to_string()],
+            &probes, &tables(), true, &["gcc".to_string()], &std::collections::BTreeMap::new(),
         );
         assert_eq!(choices.routes.get("npm").unwrap(), "bun");
         assert_eq!(choices.routes.get("pnpm").unwrap(), "bun");
@@ -248,6 +263,9 @@ mod tests {
         assert_eq!(choices.routes.get("npx").unwrap(), "bun");
         assert_eq!(choices.routes.get("virtualenv").unwrap(), "uv");
         assert_eq!(choices.routes.get("venv").unwrap(), "uv");
+        // v0.3.2: natively installed pip is offered and mapped (pin-override
+        // shadows it at apply time)
+        assert_eq!(choices.routes.get("pip").unwrap(), "uv");
         assert!(!choices.routes.contains_key("bun"), "never route bun to itself");
         assert!(!choices.wsl_domain);
     }
@@ -263,7 +281,7 @@ mod tests {
                 i.set(n + 1);
                 answers.get(n).map(|s| s.to_string()).unwrap_or_default()
             },
-            &probes, &tables(), false, &[],
+            &probes, &tables(), false, &[], &std::collections::BTreeMap::new(),
         );
         assert_eq!(choices.routes.get("npm").unwrap(), "pnpm");
         assert!(!choices.routes.contains_key("pnpm"), "self-route excluded");
@@ -284,7 +302,7 @@ mod tests {
                 i.set(n + 1);
                 answers.get(n).map(|s| s.to_string()).unwrap_or_default()
             },
-            &probes, &tables(), true, &found,
+            &probes, &tables(), true, &found, &std::collections::BTreeMap::new(),
         );
         assert!(choices.wsl_domain);
         assert_eq!(choices.wsl_tools, vec!["gcc".to_string(), "python3".to_string()]);

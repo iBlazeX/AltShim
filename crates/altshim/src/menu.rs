@@ -83,6 +83,13 @@ fn do_map() {
     } else {
         Vec::new()
     };
+    let current: std::collections::BTreeMap<String, String> =
+        altshim_common::ShimConfig::load(&home_dir().join("shims.toml"))
+            .unwrap_or_default()
+            .shims
+            .iter()
+            .map(|(k, v)| (k.clone(), v.target.clone()))
+            .collect();
     let choices = guided::collect_choices(
         &|q| {
             println!("{}", q.cyan());
@@ -96,6 +103,7 @@ fn do_map() {
         &tables,
         wsl_ok,
         &wsl_found,
+        &current,
     );
     let routes = guided::valid_routes(&choices, &tables);
     if routes.is_empty() && !choices.wsl_domain {

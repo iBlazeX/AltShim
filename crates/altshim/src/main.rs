@@ -10,7 +10,11 @@ mod menu;
 
 pub(crate) const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
 pub(crate) const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
-pub(crate) const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
+pub(crate) const WSL_NAMES: &[&str] = &[
+    "gcc", "g++", "cc", "make", "cmake", "ninja", "python3", "pip3", "node",
+    "git", "curl", "wget", "clang", "rustc", "cargo", "go", "java", "javac",
+    "dotnet", "ld", "ar", "pkg-config", "gzip", "tar",
+];
 
 // Probe list = shim names + every pair-table target (the alternatives we
 // route TO — bun, uv, …). Without the targets, an installed alternative can

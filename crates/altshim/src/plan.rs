@@ -119,12 +119,16 @@ pub fn build_plan(
         if !shim_names.contains(&p.name.as_str()) {
             continue; // alternative tools (bun, uv, …) are candidates, never shims
         }
+        // A pinned name overrides the conflict gate (v0.3.2): the guided
+        // map flow lets the user explicitly shadow a natively installed
+        // tool (e.g. pip -> uv). Unpinned installed names stay conflicts.
+        let pinned = pins.contains_key(&p.name);
         match &p.path {
-            Some(at) if !force => conflicts.push(Conflict {
+            Some(at) if !force && !pinned => conflicts.push(Conflict {
                 name: p.name.clone(),
                 at: at.clone(),
             }),
-            // --force: a conflicted name is routed and shimmed anyway
+            // --force or explicit pin: a conflicted name is routed and shimmed
             _ => missing.push(p.name.clone()),
         }
     }
