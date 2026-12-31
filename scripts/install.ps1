@@ -64,11 +64,19 @@ function Install-Exe {
 
 function Add-ShimDirToPath {
     $user = [Environment]::GetEnvironmentVariable("Path", "User")
-    if (($user -split ";") -notcontains $script:ShimDir) {
-        [Environment]::SetEnvironmentVariable("Path", "$user;$script:ShimDir", "User")
-        Write-Host "added $script:ShimDir to User PATH" -ForegroundColor Green
+    $added = @()
+    foreach ($dir in @($script:ShimDir, $Destination)) {
+        if (($user -split ";") -notcontains $dir) {
+            $user = "$user;$dir"
+            $added += $dir
+        }
+    }
+    if ($added) {
+        [Environment]::SetEnvironmentVariable("Path", $user, "User")
+        Write-Host "added to User PATH:" -ForegroundColor Green
+        $added | ForEach-Object { Write-Host "  $_" }
     } else {
-        Write-Host "$script:ShimDir already on User PATH"
+        Write-Host "shim dir + altshim already on User PATH"
     }
 }
 
@@ -103,19 +111,21 @@ while ($true) {
     Write-Host " destination : $Destination"
     Write-Host " shims       : $script:ShimDir"
     Write-Host "=================================================" -ForegroundColor Cyan
-    Write-Host " [1] Install / update + open the AltShim manager (default)"
-    Write-Host " [2] Uninstall (shims + config + exe)"
-    Write-Host " [3] Exit"
+    Write-Host " [1] Install / update altshim             (default)"
+    Write-Host " [2] Open the AltShim manager"
+    Write-Host " [3] Uninstall (shims + config + exe)"
+    Write-Host " [4] Exit"
     $choice = Read-Host "Choose an option [1]"
     if (-not $choice) { $choice = "1" }
     switch ($choice) {
-        "1" {
-            $exe = Install-Exe
-            # hand over to the exe's own interactive manager
-            & $exe
+        "1" { Install-Exe | Out-Null }
+        "2" {
+            # full path: altshim is NOT on PATH (only the shim dir is)
+            $exe = Join-Path $Destination "altshim.exe"
+            if (Test-Path $exe) { & $exe } else { Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red }
         }
-        "2" { Do-Uninstall }
-        "3" { return }
+        "3" { Do-Uninstall }
+        "4" { return }
         default { Write-Host "unknown option: $choice" -ForegroundColor Red }
     }
 }

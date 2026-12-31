@@ -77,6 +77,12 @@ fn do_map() {
     let tables = load_tables();
     let names = collect_probe_names(JS_NAMES, PY_NAMES, &tables);
     let probes = probe(&names);
+    let wsl_ok = wsl_available();
+    let wsl_found: Vec<String> = if wsl_ok {
+        wsl_probe(WSL_NAMES).unwrap_or_default().iter().map(|t| t.name.clone()).collect()
+    } else {
+        Vec::new()
+    };
     let choices = guided::collect_choices(
         &|q| {
             println!("{}", q.cyan());
@@ -88,6 +94,8 @@ fn do_map() {
         },
         &probes,
         &tables,
+        wsl_ok,
+        &wsl_found,
     );
     let routes = guided::valid_routes(&choices, &tables);
     if routes.is_empty() && !choices.wsl_domain {
@@ -95,17 +103,12 @@ fn do_map() {
         return;
     }
 
+    let wsl_tools = choices.wsl_tools.clone();
     let mut shim_names: Vec<&str> = JS_NAMES.to_vec();
     shim_names.extend_from_slice(PY_NAMES);
     if choices.wsl_domain {
-        shim_names.extend_from_slice(WSL_NAMES);
-    }
-    let wsl_available = wsl_available();
-    let mut wsl_tools: Vec<String> = Vec::new();
-    if choices.wsl_domain && wsl_available {
-        if let Some(w) = wsl_probe(WSL_NAMES) {
-            wsl_tools = w.iter().map(|t| t.name.clone()).collect();
-        }
+        // only the tools the user chose
+        shim_names.extend(wsl_tools.iter().map(|t| t.as_str()));
     }
 
     let plan = match build_plan(
@@ -114,8 +117,8 @@ fn do_map() {
         &tables,
         &routes, // guided choices act as pins: they win over auto-routing
         None,
-        !crate::shim_dir_on_path(),
-        wsl_available,
+        !altshim::detect::shim_dir_on_path(),
+        choices.wsl_domain,
         false,
         &wsl_tools,
     ) {
@@ -179,6 +182,10 @@ fn do_uninstall() {
 }
 
 pub fn run_map() {
+    if !is_interactive() {
+        println!("altshim map is interactive -- use `altshim scan --apply` for automation");
+        std::process::exit(2);
+    }
     do_map();
 }
 

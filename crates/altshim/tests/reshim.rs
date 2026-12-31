@@ -127,14 +127,15 @@ fn status_flags_stale_entries_and_counts() {
     );
 
     let out = with_home(&home, &stub, &path_dir, || altshim::status::status());
-    assert!(out.contains("STALE — run: altshim scan --apply"), "out: {out}");
+    assert!(out.contains("STALE"), "out: {out}");
     assert!(out.contains("1 of 2 shims stale"), "out: {out}");
 
     // After a reshim nothing is stale.
     with_home(&home, &stub, &path_dir, || {
         apply(&empty_plan(), false).unwrap();
         let out = altshim::status::status();
-        assert!(out.contains("0 of 2 shims stale"), "out: {out}");
+        // v0.3.1: the stale-count line only appears when something IS stale.
+        assert!(!out.contains("shims stale"), "out: {out}");
         assert!(!out.contains("STALE"), "out: {out}");
     });
 }

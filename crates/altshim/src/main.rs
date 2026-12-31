@@ -1,6 +1,6 @@
 use altshim::apply::apply;
 use altshim::config::{load_tables, read_pins};
-use altshim::detect::{probe, wsl_available, wsl_probe};
+use altshim::detect::{probe, shim_dir_on_path, wsl_available, wsl_probe};
 use altshim::plan::build_plan;
 use std::path::PathBuf;
 
@@ -11,11 +11,6 @@ mod menu;
 pub(crate) const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
 pub(crate) const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
 pub(crate) const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
-
-pub(crate) fn shim_dir_on_path() -> bool {
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .any(|p| p == home_dir().join("shims"))
-}
 
 // Probe list = shim names + every pair-table target (the alternatives we
 // route TO — bun, uv, …). Without the targets, an installed alternative can
@@ -182,8 +177,7 @@ fn scan(args: &[String]) {
         }
     }
 
-    let shim_dir_on_path = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .any(|p| p == home_dir().join("shims"));
+    let shim_dir_on_path = shim_dir_on_path();
     let mut shim_names: Vec<&str> = JS_NAMES.to_vec();
     shim_names.extend_from_slice(PY_NAMES);
     if wsl_domain {

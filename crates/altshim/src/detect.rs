@@ -207,3 +207,20 @@ mod same_dir_tests {
         std::fs::remove_dir_all(&b).unwrap();
     }
 }
+
+// True when the shim directory is on this process' PATH.
+pub fn shim_dir_on_path() -> bool {
+    let shims = crate_shim_dir();
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .any(|p| same_dir(&p, &shims))
+}
+
+fn crate_shim_dir() -> std::path::PathBuf {
+    if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
+        return std::path::PathBuf::from(h);
+    }
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("altshim").join("shims")
+}

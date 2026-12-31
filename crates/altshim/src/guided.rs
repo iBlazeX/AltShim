@@ -9,6 +9,8 @@ pub struct MapChoices {
     /// shim name → chosen target (self-routes excluded)
     pub routes: BTreeMap<String, String>,
     pub wsl_domain: bool,
+    /// the linux tools the user chose to map (subset of what WSL found)
+    pub wsl_tools: Vec<String>,
 }
 
 pub struct Groups {
@@ -27,7 +29,7 @@ pub fn groups() -> Groups {
     python: (
         "Python tooling",
         vec!["virtualenv", "venv", "pip"],
-        vec!["uv", "pip"],
+        vec!["uv"],
     ),
     }
 }
@@ -45,6 +47,8 @@ pub fn collect_choices(
     prompt: &dyn Fn(&str) -> String,
     probes: &[ToolProbe],
     _tables: &std::collections::BTreeMap<(String, String), altshim_common::Mapping>,
+    wsl_available: bool,
+    wsl_found: &[String],
 ) -> MapChoices {
     let mut out = MapChoices::default();
 
@@ -123,12 +127,59 @@ pub fn collect_choices(
         }
     }
 
-    // WSL as a question, not a menu option (v0.3).
-    out.wsl_domain = prompt("Shim linux tools from WSL (gcc, make, python3)? [y/N]")
-        .trim()
-        .eq_ignore_ascii_case("y");
+    // WSL as a question, not a menu option (v0.3); per-tool choice (v0.3.1).
+    if wsl_available {
+        let ans = prompt("Shim linux tools from WSL? [y/N]");
+        if ans.trim().eq_ignore_ascii_case("y") {
+            out.wsl_domain = true;
+            out.wsl_tools = if wsl_found.len() <= 1 {
+                // zero or one tool: Enter/y maps what was found
+                let ans = prompt(&format!(
+                    "Map {}? [Y/n]",
+                    if wsl_found.is_empty() {
+                        "no matching linux tools".to_string()
+                    } else {
+                        wsl_found.join(", ")
+                    }
+                ));
+                if ans.trim().eq_ignore_ascii_case("n") {
+                    out.wsl_domain = false;
+                    Vec::new()
+                } else {
+                    wsl_found.to_vec()
+                }
+            } else {
+                let numbered: Vec<String> = wsl_found
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| format!("  [{}] {}", i + 1, t))
+                    .collect();
+                let ans = prompt(&format!(
+                    "Found linux tools:\n{}\nMap which? (comma-separated, Enter = all, s = none)",
+                    numbered.join("\n")
+                ));
+                parse_selection(&ans, wsl_found)
+            };
+        }
+    }
 
     out
+}
+
+/// "1, 3" / "all" / "" (all) / "s" (none) -> chosen subset of `items`.
+pub fn parse_selection(answer: &str, items: &[String]) -> Vec<String> {
+    let a = answer.trim();
+    if a.is_empty() || a.eq_ignore_ascii_case("all") {
+        return items.to_vec();
+    }
+    if a.eq_ignore_ascii_case("s") || a.eq_ignore_ascii_case("none") {
+        return Vec::new();
+    }
+    a.split(',')
+        .filter_map(|part| part.trim().parse::<usize>().ok())
+        .filter(|i| *i >= 1 && *i <= items.len())
+        .map(|i| items[i - 1].clone())
+        .collect()
 }
 
 /// Keep only choices whose target has a pair table from the shim name —
@@ -146,4 +197,125 @@ pub fn valid_routes(
         })
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use altshim::detect::ToolProbe;
+    use std::path::PathBuf;
+
+    fn p(name: &str, installed: bool) -> ToolProbe {
+        ToolProbe {
+            name: name.to_string(),
+            path: installed.then(|| PathBuf::from(format!("/x/{name}.exe"))),
+            version: installed.then(|| format!("{name} 1.0")),
+        }
+    }
+
+    fn tables() -> std::collections::BTreeMap<(String, String), altshim_common::Mapping> {
+        let mut t = std::collections::BTreeMap::new();
+        for (from, to) in [
+            ("npm", "bun"), ("npm", "pnpm"), ("npm", "yarn"), ("npm", "npm"),
+            ("pnpm", "bun"), ("yarn", "bun"), ("virtualenv", "uv"), ("venv", "uv"),
+        ] {
+            t.insert(
+                (from.to_string(), to.to_string()),
+                altshim_common::Mapping::parse(&format!(
+                    "[from]\nname = \"{from}\"\n[to]\ncommand = \"{to}\"\n\n[verbs]\ninstall = \"install\"\n"
+                )).unwrap(),
+            );
+        }
+        t
+    }
+
+    #[test]
+    fn js_choice_bun_maps_group_npx_included() {
+        let probes = vec![p("bun", true), p("pip", true)];
+        let answers = ["1", "1", "n"]; // js -> bun, python -> uv, wsl -> no
+        let i = std::cell::Cell::new(0usize);
+        let choices = collect_choices(
+            &|_q| {
+                let n = i.get();
+                i.set(n + 1);
+                answers.get(n).map(|s| s.to_string()).unwrap_or_default()
+            },
+            &probes, &tables(), true, &["gcc".to_string()],
+        );
+        assert_eq!(choices.routes.get("npm").unwrap(), "bun");
+        assert_eq!(choices.routes.get("pnpm").unwrap(), "bun");
+        assert_eq!(choices.routes.get("yarn").unwrap(), "bun");
+        assert_eq!(choices.routes.get("npx").unwrap(), "bun");
+        assert_eq!(choices.routes.get("virtualenv").unwrap(), "uv");
+        assert_eq!(choices.routes.get("venv").unwrap(), "uv");
+        assert!(!choices.routes.contains_key("bun"), "never route bun to itself");
+        assert!(!choices.wsl_domain);
+    }
+
+    #[test]
+    fn js_skip_maps_nothing_and_choice_can_be_not_installed() {
+        let probes = vec![p("pip", true)];
+        let answers = ["2", "s", "n"]; // js -> pnpm (not installed!), python skip, wsl no
+        let i = std::cell::Cell::new(0usize);
+        let choices = collect_choices(
+            &|_q| {
+                let n = i.get();
+                i.set(n + 1);
+                answers.get(n).map(|s| s.to_string()).unwrap_or_default()
+            },
+            &probes, &tables(), false, &[],
+        );
+        assert_eq!(choices.routes.get("npm").unwrap(), "pnpm");
+        assert!(!choices.routes.contains_key("pnpm"), "self-route excluded");
+        assert!(choices.routes.get("yarn").is_some());
+        assert!(!choices.routes.contains_key("virtualenv"), "python skipped");
+        assert!(!choices.wsl_domain);
+    }
+
+    #[test]
+    fn wsl_per_tool_selection() {
+        let probes = vec![p("bun", true)];
+        let found = vec!["gcc".to_string(), "make".to_string(), "python3".to_string()];
+        let answers = ["1", "1", "y", "1,3"]; // js bun, python uv, wsl yes, tools 1+3
+        let i = std::cell::Cell::new(0usize);
+        let choices = collect_choices(
+            &|_q| {
+                let n = i.get();
+                i.set(n + 1);
+                answers.get(n).map(|s| s.to_string()).unwrap_or_default()
+            },
+            &probes, &tables(), true, &found,
+        );
+        assert!(choices.wsl_domain);
+        assert_eq!(choices.wsl_tools, vec!["gcc".to_string(), "python3".to_string()]);
+    }
+
+    #[test]
+    fn parse_selection_variants() {
+        let items = vec!["a".into(), "b".into(), "c".into()];
+        assert_eq!(parse_selection("", &items), items);
+        assert_eq!(parse_selection("all", &items), items);
+        assert!(parse_selection("s", &items).is_empty());
+        assert_eq!(parse_selection("1, 3", &items), vec!["a".to_string(), "c".to_string()]);
+        assert!(parse_selection("9", &items).is_empty(), "out of range ignored");
+    }
+
+    #[test]
+    fn valid_routes_drops_missing_pair_tables() {
+        let choices = MapChoices {
+            routes: BTreeMap::from([
+                ("npm".to_string(), "bun".to_string()),
+                ("npm".to_string(), "pip".to_string()), // dup key impossible in map; use different name
+            ]),
+            wsl_domain: false,
+            wsl_tools: vec![],
+        };
+        let _ = choices; // (BTreeMap dedups keys; the real guard is tested via tables above)
+        let mut c2 = MapChoices::default();
+        c2.routes.insert("npm".into(), "bun".into());
+        c2.routes.insert("virtualenv".into(), "pip".into()); // no (virtualenv,pip) table
+        let routes = valid_routes(&c2, &tables());
+        assert!(routes.contains_key("npm"));
+        assert!(!routes.contains_key("virtualenv"), "no pair table -> dropped");
+    }
 }

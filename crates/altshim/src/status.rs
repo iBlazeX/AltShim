@@ -20,22 +20,6 @@ fn strict_enabled() -> bool {
     read_pins().strict
 }
 
-// First PATH hit for `name` outside the shim dir, or None.
-fn shadow_of(name: &str) -> Option<PathBuf> {
-    let shim_dir = home_dir().join("shims");
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .filter(|d| !crate::detect::same_dir(d, &shim_dir))
-        .find_map(|d| {
-            for cand in [format!("{name}.exe"), name.to_string()] {
-                let p = d.join(cand);
-                if p.is_file() {
-                    return Some(p);
-                }
-            }
-            None
-        })
-}
-
 fn live_version(target: &str) -> Option<String> {
     let dirs: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH")?).collect();
     let path = dirs
@@ -63,50 +47,87 @@ fn live_version(target: &str) -> Option<String> {
     (!line.is_empty()).then_some(line)
 }
 
-// `altshim status`: shim → target (+version, resolved live) → shadows.
+// `altshim status`: a human report — where shims live, what each routes to,
+// live versions, and anything that needs attention.
 pub fn status() -> String {
+    use colored::Colorize;
     let cfg = ShimConfig::load(&home_dir().join("shims.toml")).unwrap_or_default();
+    let crate_version = env!("CARGO_PKG_VERSION");
+    let shims_dir = home_dir().join("shims");
+    let on_path = crate::detect::shim_dir_on_path();
+
     let mut out = String::new();
     out.push_str(&format!(
-        "altshim status (strict: {})\n",
+        "  {}\n",
+        format!("AltShim v{crate_version}").cyan()
+    ));
+    out.push_str(&format!(
+        "  shims dir : {} ({})\n",
+        shims_dir.display(),
+        if on_path {
+            "on PATH".green().to_string()
+        } else {
+            "NOT on PATH".red().to_string()
+        }
+    ));
+    out.push_str(&format!(
+        "  strict    : {}\n",
         if strict_enabled() { "on" } else { "off" }
     ));
-    out.push_str("shim      target (+version)              shadows\n");
-    let crate_version = env!("CARGO_PKG_VERSION");
-    let mut stale = 0usize;
-    let total = cfg.shims.len();
+
     if cfg.shims.is_empty() {
-        out.push_str("  (no shims — run `altshim scan`)\n");
-    }
-    for (name, e) in &cfg.shims {
-        let version = live_version(&e.target)
-            .map(|v| format!(" ({v})"))
-            .unwrap_or_default();
-        let shadow = shadow_of(name)
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "—".into());
         out.push_str(&format!(
-            "{name:<9} {}{version:<22} {shadow}\n",
-            e.target
+            "\n  {}\n",
+            "no shims yet -- run `altshim` and choose Map".yellow()
         ));
-        if e.version != crate_version {
-            stale += 1;
-            out.push_str("          STALE — run: altshim scan --apply\n");
-        }
-        if e.kind == Kind::Wsl {
-            out.push_str(
-                "          wsl shim: ~390 ms/call warm (~4.6 s cold); interactive Ctrl+C works at the console, piped automation can't interrupt (WSL#42362)\n",
-            );
-        }
+        return out;
+    }
+
+    out.push_str("\n  shims:\n");
+    let mut stale = 0usize;
+    for (name, e) in &cfg.shims {
         if e.domain.starts_with("disabled:") {
+            let d = e.domain.trim_start_matches("disabled:");
             out.push_str(&format!(
-                "          disabled — `altshim enable {}` restores it\n",
-                e.domain.trim_start_matches("disabled:")
+                "    {:<10} {} {}\n",
+                name,
+                "->".dimmed(),
+                format!("disabled ({d}) -- `altshim enable {d}` restores it",).yellow()
+            ));
+            continue;
+        }
+        let version = live_version(&e.target);
+        let stale_here = e.version != crate_version;
+        let target_col = match (&version, stale_here) {
+            (_, true) => format!("{}", e.target.red()),
+            (Some(v), false) => format!("{} {}", e.target, v.dimmed()),
+            (None, false) => format!("{} {}", e.target, "(target not found)".red()),
+        };
+        let mut state = if stale_here {
+            stale += 1;
+            format!("{}", "STALE -- re-map to refresh".yellow())
+        } else {
+            format!("{}", "active".green())
+        };
+        if e.kind == Kind::Wsl {
+            state.push_str(&format!(
+                "  {}",
+                "wsl: ~390 ms/call; Ctrl+C only at the console".dimmed()
             ));
         }
+        out.push_str(&format!(
+            "    {:<10} {} {}\n",
+            name,
+            "->".dimmed(),
+            target_col
+        ));
+        out.push_str(&format!("    {:<10} {}\n", "", state));
     }
-    if total > 0 {
-        out.push_str(&format!("\n{stale} of {total} shims stale\n"));
+    if stale > 0 {
+        out.push_str(&format!(
+            "\n  {}\n",
+            format!("{stale} of {} shims stale -- run `altshim scan --apply` to refresh", cfg.shims.len()).yellow()
+        ));
     }
     out
 }
