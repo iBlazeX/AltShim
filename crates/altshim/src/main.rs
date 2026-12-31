@@ -5,15 +5,22 @@ use altshim::plan::build_plan;
 use std::path::PathBuf;
 
 mod shim;
+mod guided;
+mod menu;
 
-const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
-const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
-const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
+pub(crate) const JS_NAMES: &[&str] = &["npm", "pnpm", "yarn", "npx"];
+pub(crate) const PY_NAMES: &[&str] = &["pip", "virtualenv", "venv"];
+pub(crate) const WSL_NAMES: &[&str] = &["gcc", "make", "python3"];
+
+pub(crate) fn shim_dir_on_path() -> bool {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .any(|p| p == home_dir().join("shims"))
+}
 
 // Probe list = shim names + every pair-table target (the alternatives we
 // route TO — bun, uv, …). Without the targets, an installed alternative can
 // never be a routing candidate (v0.2.3).
-fn collect_probe_names(
+pub(crate) fn collect_probe_names(
     shim_names: &[&str],
     extra: &[&str],
     tables: &std::collections::BTreeMap<(String, String), altshim_common::Mapping>,
@@ -29,7 +36,7 @@ fn collect_probe_names(
     names
 }
 
-fn home_dir() -> PathBuf {
+pub(crate) fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
         return PathBuf::from(h);
     }
@@ -78,6 +85,9 @@ fn main() {
 fn cli_main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        // v0.3: bare `altshim` opens the interactive manager.
+        None | Some("menu") => menu::run_menu(),
+        Some("map") => menu::run_map(),
         Some("scan") => scan(&args[1..]),
         Some("status") => print!("{}", altshim::status::status()),
         Some("remove") => match args.get(1) {
@@ -106,7 +116,10 @@ fn cli_main() {
                 None => usage(),
             }
         }
-        _ => usage(),
+        _ => {
+            println!("tip: run `altshim` with no arguments for the interactive manager");
+            usage()
+        }
     }
 }
 
@@ -235,28 +248,8 @@ fn scan(args: &[String]) {
         }
     }
 
-    println!("  shims (name → route):");
-    for c in &plan.create {
-        println!(
-            "    {:<12} → {} ({})",
-            c.name,
-            c.entry.target,
-            kind_name(&c.entry)
-        );
-    }
-    for x in &plan.conflicts {
-        println!(
-            "    {:<12} natively installed, altshim leaves it alone (--force to shim anyway)",
-            x.name
-        );
-    }
-    for s in &plan.skipped {
-        println!("    {:<12} {}", s.name, s.why);
-    }
-    if plan.create.is_empty() && plan.conflicts.is_empty() && plan.skipped.is_empty() {
-        println!("    (nothing in scope)");
-    }
-
+    // v0.3: scan is an inventory -- dispositions live in the guided `map`
+    // flow (menu option 1 / `altshim map`).
     if do_apply {
         match apply(&plan, force) {
             Ok(r) => {
@@ -279,7 +272,7 @@ fn scan(args: &[String]) {
     }
 }
 
-fn kind_name(e: &altshim_common::ShimEntry) -> &'static str {
+pub(crate) fn kind_name(e: &altshim_common::ShimEntry) -> &'static str {
     match e.kind {
         altshim_common::Kind::Forward => "forward",
         altshim_common::Kind::Mapped => "mapped",
