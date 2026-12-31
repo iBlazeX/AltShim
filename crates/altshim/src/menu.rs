@@ -35,7 +35,7 @@ fn pause() {
 fn add_to_path() {
     #[cfg(windows)]
     {
-        let shims = home_dir().join("shims");
+        let shims = home_dir();
         // Registry-backed User PATH via one PowerShell call — this menu
         // action is the explicit, user-initiated consent (spec sec. 6).
         let script = format!(
@@ -175,7 +175,7 @@ fn do_uninstall() {
     let mut line = String::new();
     let _ = io::stdin().read_line(&mut line);
     if line.trim() == "yes" {
-        let shims = home_dir().join("shims");
+        let shims = home_dir();
         if shims.exists() {
             let _ = std::fs::remove_dir_all(&shims);
         }
@@ -236,6 +236,47 @@ fn is_newer(latest: &str, current: &str) -> bool {
     false
 }
 
+fn do_update(tag: &str) {
+    let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+    let url = format!(
+        "https://github.com/iBlazeX/AltShim/releases/download/{tag}/altshim-{arch}.exe"
+    );
+    let exe = home_dir().join("altshim.exe");
+    let new = home_dir().join("altshim-new.exe");
+    println!("downloading {tag} ...");
+    let dl = std::process::Command::new("curl.exe")
+        .args(["-sSL", "--retry", "3", "-o"])
+        .arg(&new)
+        .arg(&url)
+        .output();
+    match dl {
+        Ok(o) if o.status.success() && new.metadata().map(|m| m.len() > 100_000).unwrap_or(false) => {}
+        _ => {
+            println!("{}: download failed -- get it from {}", "error".red(), url);
+            return;
+        }
+    }
+    // A running exe can be RENAMED on Windows, just not overwritten.
+    let old = home_dir().join("altshim-old.exe");
+    let _ = std::fs::remove_file(&old);
+    match std::fs::rename(&exe, &old) {
+        Ok(_) => {}
+        Err(e) => {
+            println!("{}: could not swap the exe ({e})", "error".red());
+            let _ = std::fs::remove_file(&new);
+            return;
+        }
+    }
+    match std::fs::rename(&new, &exe) {
+        Ok(_) => println!(
+            "{} updated to {}. exit and relaunch `altshim` to use it.",
+            "done".green(),
+            tag.green()
+        ),
+        Err(e) => println!("{}: swap failed ({e}) -- new exe at {}", "error".red(), new.display()),
+    }
+}
+
 pub fn run_menu() {
     if !is_interactive() {
         crate::usage();
@@ -255,13 +296,16 @@ pub fn run_menu() {
         }
         println!(
             "  {}",
-            format!("shims: {}", home_dir().join("shims").display()).dimmed()
+            format!("shims: {}", home_dir().display()).dimmed()
         );
         println!();
         println!("  [{}] Map commands (guided setup)", "1".cyan());
         println!("  [{}] Status", "2".cyan());
         println!("  [{}] Add shim dir to User PATH", "3".cyan());
         println!("  [{}] Uninstall shims + config", "4".cyan());
+        if let Some(tag) = &update {
+            println!("  [{}] {}", "u".yellow(), format!("Update to {tag}").yellow());
+        }
         println!("  [{}] Exit", "x".cyan());
         print!("{}", "\n  choice [1]: ".dimmed());
         let _ = io::stdout().flush();
@@ -283,6 +327,12 @@ pub fn run_menu() {
             }
             "4" => {
                 do_uninstall();
+                pause();
+            }
+            "u" | "U" if update.is_some() => {
+                if let Some(tag) = &update {
+                    do_update(tag);
+                }
                 pause();
             }
             "x" | "X" | "q" => return,

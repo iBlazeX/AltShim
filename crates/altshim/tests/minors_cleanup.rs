@@ -57,7 +57,7 @@ fn with_env<T>(home: &Path, dirs: &[&Path], f: impl FnOnce() -> T) -> T {
 fn fixture(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("altshim-minor1-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("shims")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
@@ -88,7 +88,7 @@ fn apply_removes_orphans_but_keeps_live_targets_and_wsl() {
     };
     cfg.write(&home.join("shims.toml")).unwrap();
     for n in ["npm", "yarn", "gcc"] {
-        std::fs::write(home.join(format!("shims/{n}.exe")), b"x").unwrap();
+        std::fs::write(home.join(format!("{n}.exe")), b"x").unwrap();
     }
 
     // A PATH dir containing keep.exe only.
@@ -100,9 +100,9 @@ fn apply_removes_orphans_but_keeps_live_targets_and_wsl() {
     });
 
     assert_eq!(report.removed, ["npm"], "report: {:?}", report.removed);
-    assert!(!home.join("shims/npm.exe").exists(), "orphan file deleted");
-    assert!(home.join("shims/yarn.exe").exists(), "live target kept");
-    assert!(home.join("shims/gcc.exe").exists(), "wsl shim kept");
+    assert!(!home.join("npm.exe").exists(), "orphan file deleted");
+    assert!(home.join("yarn.exe").exists(), "live target kept");
+    assert!(home.join("gcc.exe").exists(), "wsl shim kept");
     let cfg = ShimConfig::load(&home.join("shims.toml")).unwrap();
     assert!(!cfg.shims.contains_key("npm"), "orphan entry removed");
     assert!(cfg.shims.contains_key("yarn") && cfg.shims.contains_key("gcc"));

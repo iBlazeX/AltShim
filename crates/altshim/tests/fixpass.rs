@@ -43,7 +43,7 @@ fn with_path<T>(dirs: &[&Path], f: impl FnOnce() -> T) -> T {
 #[test]
 fn probe_ignores_the_shim_dir() {
     let home = fixture_dir("shimhome", &[]);
-    let shimdir = home.join("shims");
+    let shimdir = home.clone();
     std::fs::create_dir_all(&shimdir).unwrap();
     std::fs::copy(env!("CARGO_BIN_EXE_altshim"), shimdir.join("npm.exe")).unwrap();
     let real = fixture_dir("real", &["npm"]);
@@ -166,7 +166,7 @@ fn override_hint_names_the_pair_layout() {
 fn cli_binary_dispatches_status() {
     let home = std::env::temp_dir().join(format!("altshim-fix-cli-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join("shims")).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
     std::fs::write(
         home.join("shims.toml"),
         "[shims.npm]\nkind = \"mapped\"\ntarget = \"bun\"\ndomain = \"js\"\n",

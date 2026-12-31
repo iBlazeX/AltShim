@@ -17,10 +17,11 @@ fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
         return PathBuf::from(h);
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("altshim")
+    // v0.4 single-folder layout: shims live next to the running exe.
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn stub_source() -> PathBuf {
@@ -35,7 +36,7 @@ fn stub_source() -> PathBuf {
 // reports PATH guidance. Never edits PATH itself (spec §6).
 pub fn apply(plan: &ScanPlan, force: bool) -> std::io::Result<ApplyReport> {
     let home = home_dir();
-    let shims = home.join("shims");
+    let shims = &home;
     std::fs::create_dir_all(&shims)?;
     let stub = stub_source();
     let mut cfg = match ShimConfig::load(&home.join("shims.toml")) {

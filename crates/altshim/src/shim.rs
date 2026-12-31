@@ -23,7 +23,7 @@ fn config_path() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("altshim").join("shims.toml")
+    base.join("shims.toml")
 }
 
 // Spec §6 six-line fail-loud shape; exit code 2.
@@ -270,7 +270,7 @@ fn notices_path() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("altshim").join("notices.json")
+    base.join("notices.json")
 }
 
 // Divergence notices print once per (from, target) — v1 keys on the tool pair

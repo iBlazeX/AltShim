@@ -29,7 +29,7 @@ impl Home {
     fn new(tag: &str) -> Home {
         let dir = std::env::temp_dir().join(format!("altshim-cmd-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("shims")).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         let stub = std::env::var_os("ALTSHIM_STUB_EXE")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
@@ -43,7 +43,7 @@ impl Home {
     }
 
     fn put_shim(&self, name: &str) {
-        std::fs::copy(&self.stub, self.dir.join("shims").join(format!("{name}.exe"))).unwrap();
+        std::fs::copy(&self.stub, self.dir.join(format!("{name}.exe"))).unwrap();
     }
 }
 
@@ -134,8 +134,8 @@ fn remove_deletes_exactly_its_pair() {
     home.put_shim("npm");
     home.put_shim("pnpm");
     with_home(&home, &[], || remove("npm")).unwrap();
-    assert!(!home.dir.join("shims").join("npm.exe").exists());
-    assert!(home.dir.join("shims").join("pnpm.exe").exists());
+    assert!(!home.dir.join("npm.exe").exists());
+    assert!(home.dir.join("pnpm.exe").exists());
     let cfg = ShimConfig::load(&home.dir.join("shims.toml")).unwrap();
     assert!(!cfg.shims.contains_key("npm"));
     assert!(cfg.shims.contains_key("pnpm"));
@@ -164,7 +164,7 @@ fn disable_makes_stub_refuse_and_enable_restores() {
     let cfg = ShimConfig::load(&cfg_path).unwrap();
     assert_eq!(cfg.shims["npm"].domain, "disabled:js");
 
-    let out = Command::new(home.dir.join("shims").join("npm.exe"))
+    let out = Command::new(home.dir.join("npm.exe"))
         .args(run_args)
         .env("ALTSHIM_CONFIG", &cfg_path)
         .output()
@@ -179,7 +179,7 @@ fn disable_makes_stub_refuse_and_enable_restores() {
     });
     let cfg = ShimConfig::load(&cfg_path).unwrap();
     assert_eq!(cfg.shims["npm"].domain, "js");
-    let out = Command::new(home.dir.join("shims").join("npm.exe"))
+    let out = Command::new(home.dir.join("npm.exe"))
         .args(run_args)
         .env("ALTSHIM_CONFIG", &cfg_path)
         .output()

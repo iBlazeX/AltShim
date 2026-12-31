@@ -35,14 +35,16 @@ pub(crate) fn collect_probe_names(
     names
 }
 
+// v0.4: single-folder layout -- the install dir IS the shim dir. Default:
+// the directory containing the running exe (ALTSHIM_HOME overrides, tests).
 pub(crate) fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
         return PathBuf::from(h);
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("altshim")
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn usage() -> ! {
@@ -83,6 +85,10 @@ fn main() {
 
 fn cli_main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--version") {
+        println!("altshim {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     match args.first().map(String::as_str) {
         // v0.3: bare `altshim` opens the interactive manager.
         None | Some("menu") => menu::run_menu(),

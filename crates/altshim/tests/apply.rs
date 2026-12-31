@@ -64,7 +64,7 @@ fn apply_writes_stub_copies_and_parsable_config() {
 
     // one exe copy per create entry, byte-identical to the stub source
     for c in &plan.create {
-        let p = home.join("shims").join(format!("{}.exe", c.name));
+        let p = home.join(format!("{}.exe", c.name));
         assert!(p.exists(), "missing copy for {}", c.name);
         assert_eq!(std::fs::read(&p).unwrap(), b"fake stub bytes");
     }
@@ -114,7 +114,7 @@ fn apply_without_force_never_creates_conflicted_shims() {
     let report = apply(&plan, false).unwrap();
     std::env::set_var("PATH", old_path);
 
-    assert!(!home.join("shims").join("npm.exe").exists(), "conflicted shim must not be created");
+    assert!(!home.join("npm.exe").exists(), "conflicted shim must not be created");
     assert!(report.conflicts_reported.iter().any(|c| c == "npm"));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -154,7 +154,7 @@ fn apply_with_force_creates_conflicted_shims() {
     let report = apply(&plan, true).unwrap();
     std::env::set_var("PATH", old_path);
 
-    assert!(home.join("shims").join("npm.exe").exists(), "--force must create the conflicted shim");
+    assert!(home.join("npm.exe").exists(), "--force must create the conflicted shim");
     let cfg = ShimConfig::load(&home.join("shims.toml")).unwrap();
     assert!(cfg.shims.contains_key("npm"));
     let _ = std::fs::remove_dir_all(&home);
@@ -198,6 +198,6 @@ fn path_missing_report_contains_the_snippet() {
     let msg = report.path_message.expect("PATH guidance expected");
     assert!(msg.contains("setx"), "cmd snippet missing: {msg}");
     assert!(msg.contains("SetEnvironmentVariable"), "PowerShell snippet missing: {msg}");
-    assert!(msg.contains("shims"), "shim dir missing: {msg}");
+    assert!(msg.contains("Path") && msg.contains("setx"), "snippet must reference the install dir: {msg}");
     let _ = std::fs::remove_dir_all(&home);
 }

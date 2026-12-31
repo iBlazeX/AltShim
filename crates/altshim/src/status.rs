@@ -6,10 +6,10 @@ fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
         return PathBuf::from(h);
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("altshim")
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn config_toml() -> String {
@@ -53,7 +53,7 @@ pub fn status() -> String {
     use colored::Colorize;
     let cfg = ShimConfig::load(&home_dir().join("shims.toml")).unwrap_or_default();
     let crate_version = env!("CARGO_PKG_VERSION");
-    let shims_dir = home_dir().join("shims");
+    let shims_dir = home_dir();
     let on_path = crate::detect::shim_dir_on_path();
 
     let mut out = String::new();
@@ -134,7 +134,7 @@ pub fn status() -> String {
 
 pub fn remove(name: &str) -> std::io::Result<()> {
     let home = home_dir();
-    let shim = home.join("shims").join(format!("{name}.exe"));
+    let shim = home.join(format!("{name}.exe"));
     if shim.exists() {
         std::fs::remove_file(shim)?;
     }

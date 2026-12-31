@@ -2,6 +2,7 @@
 //! The prompt function is injectable so tests can script the answers.
 
 use altshim::detect::ToolProbe;
+use colored::Colorize;
 use std::collections::BTreeMap;
 
 #[derive(Default, Debug, PartialEq)]
@@ -34,6 +35,20 @@ pub fn groups() -> Groups {
     }
 }
 
+// Vite-style: every package manager gets its own color.
+pub fn colored_name(t: &str) -> String {
+    use colored::Colorize;
+    match t {
+        "npm" => t.red().to_string(),
+        "pnpm" => t.magenta().to_string(),
+        "yarn" => t.cyan().to_string(),
+        "bun" => t.yellow().to_string(),
+        "uv" => t.blue().to_string(),
+        "pip" => t.blue().to_string(),
+        _ => t.to_string(),
+    }
+}
+
 fn installed_version<'a>(probes: &'a [ToolProbe], name: &str) -> Option<&'a str> {
     probes
         .iter()
@@ -58,8 +73,8 @@ pub fn collect_choices(
     {
         let (label, names, targets) = &groups().js;
         let mut q = format!(
-            "Commands like {} should run which tool?\n",
-            names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+            "JavaScript package manager -- commands like {} should run:\n",
+            names.iter().map(|n| format!("`{}`", colored_name(n))).collect::<Vec<_>>().join(", ")
         );
         let mut ordered: Vec<&&str> = targets.iter().collect();
         // installed candidates first
@@ -73,10 +88,15 @@ pub fn collect_choices(
                 Some(v) => format!("installed {}", v.split_whitespace().next().unwrap_or(v)),
                 None => "not installed".to_string(),
             };
-            let mark = if is_current(t) { "  [current]" } else { "" };
-            q.push_str(&format!("  [{}] {} ({}){}\n", i + 1, t, state, mark));
+            let mark = if is_current(t) {
+                format!("{}", "  [current]".green())
+            } else {
+                String::new()
+            };
+            q.push_str(&format!("  [{}] {} ({}){}\n", i + 1, colored_name(t), state, mark));
         }
         q.push_str("  [s] skip -- don't map these");
+        q.push_str("\n  (press Enter to keep the [current] choice)");
         let ans = prompt(&q).trim().to_string();
         // Enter = keep the current mapping, or the first installed option.
         let idx = if ans.is_empty() {
@@ -142,6 +162,7 @@ pub fn collect_choices(
 ", i + 1, t, state, mark));
             }
             q.push_str("  [s] skip -- don't map these");
+        q.push_str("\n  (press Enter to keep the [current] choice)");
             let ans = prompt(&q).trim().to_string();
             // Enter = keep the current mapping, or the first installed option.
             let idx = if ans.is_empty() {

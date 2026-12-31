@@ -78,7 +78,7 @@ fn with_home<T>(home: &Path, stub: &Path, path_dir: &Path, f: impl FnOnce() -> T
 fn fixture(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("altshim-reshim-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("shims")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
@@ -96,7 +96,7 @@ fn reshim_restores_garbage_and_stamps_version() {
         &home,
         "[shims.npm]\nkind = \"forward\"\ntarget = \"bun.exe\"\ndomain = \"js\"\n",
     );
-    let shim_file = home.join("shims/npm.exe");
+    let shim_file = home.join("npm.exe");
     std::fs::write(&shim_file, b"garbage-from-an-old-build").unwrap();
 
     with_home(&home, &stub, &path_dir, || {
@@ -155,7 +155,7 @@ fn downgraded_entry_is_stale_until_reshim() {
             "[shims.yarn]\nkind = \"forward\"\ntarget = \"bun.exe\"\ndomain = \"js\"\nversion = \"0.0.9\"\n"
         ),
     );
-    std::fs::write(home.join("shims/yarn.exe"), b"x").unwrap();
+    std::fs::write(home.join("yarn.exe"), b"x").unwrap();
 
     let out = with_home(&home, &stub, &path_dir, || altshim::status::status());
     assert!(out.contains("yarn"), "out: {out}");
@@ -180,7 +180,7 @@ fn apply_survives_a_locked_create_destination() {
     let path_dir = fixture("pathdir-locked");
     std::fs::write(path_dir.join("bun.exe"), b"x").unwrap();
     // A directory where npm.exe would be copied = unwritable destination.
-    std::fs::create_dir_all(home.join("shims/npm.exe")).unwrap();
+    std::fs::create_dir_all(home.join("npm.exe")).unwrap();
 
     let plan = ScanPlan {
         create: vec![altshim::plan::CreateEntry {
@@ -212,7 +212,7 @@ fn apply_never_reenables_a_disabled_domain() {
         &home,
         "[shims.npm]\nkind = \"forward\"\ntarget = \"bun.exe\"\ndomain = \"disabled:js\"\nversion = \"0.1.0\"\n",
     );
-    let shim_file = home.join("shims/npm.exe");
+    let shim_file = home.join("npm.exe");
     std::fs::write(&shim_file, b"old-disabled-binary").unwrap();
 
     let plan = ScanPlan {

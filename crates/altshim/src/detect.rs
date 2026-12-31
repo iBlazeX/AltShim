@@ -12,12 +12,7 @@ pub struct ToolProbe {
 // our own copies, which must never count as installed tools (re-scan) and
 // must never mask a real install earlier on PATH.
 fn shim_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("ALTSHIM_HOME")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("altshim"))
-        })?;
-    Some(base.join("shims"))
+    Some(crate_shim_dir())
 }
 
 // Case-insensitive directory equality with a canonicalize-first pass; when
@@ -219,8 +214,9 @@ fn crate_shim_dir() -> std::path::PathBuf {
     if let Some(h) = std::env::var_os("ALTSHIM_HOME") {
         return std::path::PathBuf::from(h);
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    base.join("altshim").join("shims")
+    // v0.4 single-folder layout: the shims live next to the running exe.
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
 }
