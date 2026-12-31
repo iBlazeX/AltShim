@@ -57,14 +57,9 @@ pub fn collect_choices(
     // bun, per the v0.2 ruling).
     {
         let (label, names, targets) = &groups().js;
-        let cur = |n: &str| match current.get(n) {
-            Some(t) => format!(" (currently -> {t})"),
-            None => String::new(),
-        };
         let mut q = format!(
-            "Map {} ({}) to:\n",
-            label,
-            names.iter().map(|n| format!("{n}{}", cur(n))).collect::<Vec<_>>().join(", ")
+            "Commands like {} should run which tool?\n",
+            names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
         );
         let mut ordered: Vec<&&str> = targets.iter().collect();
         // installed candidates first
@@ -72,28 +67,40 @@ pub fn collect_choices(
             Some(_) => 0,
             None => 1,
         });
+        let is_current = |t: &str| current.values().any(|v| v == t);
         for (i, t) in ordered.iter().enumerate() {
-            match installed_version(probes, t) {
-                Some(v) => q.push_str(&format!("  [{}] {} (installed {})\n", i + 1, t, v)),
-                None => q.push_str(&format!("  [{}] {} (not installed)\n", i + 1, t)),
-            }
+            let state = match installed_version(probes, t) {
+                Some(v) => format!("installed {}", v.split_whitespace().next().unwrap_or(v)),
+                None => "not installed".to_string(),
+            };
+            let mark = if is_current(t) { "  [current]" } else { "" };
+            q.push_str(&format!("  [{}] {} ({}){}\n", i + 1, t, state, mark));
         }
-        q.push_str("  [s] skip -- do not map these");
-        let ans = prompt(&q);
-        let idx: Option<usize> = ans.trim().parse().ok();
+        q.push_str("  [s] skip -- don't map these");
+        let ans = prompt(&q).trim().to_string();
+        // Enter = keep the current mapping, or the first installed option.
+        let idx = if ans.is_empty() {
+            ordered
+                .iter()
+                .position(|t| is_current(t))
+                .or_else(|| ordered.iter().position(|t| installed_version(probes, t).is_some()))
+                .map(|p| p + 1)
+        } else if ans.eq_ignore_ascii_case("s") {
+            None
+        } else {
+            ans.parse::<usize>().ok().filter(|i| (1..=ordered.len()).contains(i))
+        };
         if let Some(i) = idx {
-            if i >= 1 && i <= ordered.len() {
-                let target: &str = ordered[i - 1];
-                for n in names {
-                    // never route a tool to itself; npx only ever routes to bun
-                    if *n == target {
-                        continue;
-                    }
-                    if *n == "npx" && target != "bun" {
-                        continue;
-                    }
-                    out.routes.insert(n.to_string(), target.to_string());
+            let target: &str = ordered[i - 1];
+            for n in names {
+                // never route a tool to itself; npx only ever routes to bun
+                if *n == target {
+                    continue;
                 }
+                if *n == "npx" && target != "bun" {
+                    continue;
+                }
+                out.routes.insert(n.to_string(), target.to_string());
             }
         }
     }
@@ -111,31 +118,48 @@ pub fn collect_choices(
         let routable: Vec<&str> = names.to_vec();
         if !routable.is_empty() {
             let mut q = format!(
-            "Map {} ({}) to:\n",
-            label,
-            routable.iter().map(|n| format!("{n}{}", cur(n))).collect::<Vec<_>>().join(", ")
-        );
+                "Commands like {} should run which tool?
+",
+                routable
+                    .iter()
+                    .map(|n| format!("`{n}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
             let mut ordered: Vec<&&str> = targets.iter().collect();
             ordered.sort_by_key(|t| match installed_version(probes, t) {
                 Some(_) => 0,
                 None => 1,
             });
+            let is_current = |t: &str| current.values().any(|v| v == t);
             for (i, t) in ordered.iter().enumerate() {
-                match installed_version(probes, t) {
-                    Some(v) => q.push_str(&format!("  [{}] {} (installed {})\n", i + 1, t, v)),
-                    None => q.push_str(&format!("  [{}] {} (not installed)\n", i + 1, t)),
-                }
+                let state = match installed_version(probes, t) {
+                    Some(v) => format!("installed {}", v.split_whitespace().next().unwrap_or(v)),
+                    None => "not installed".to_string(),
+                };
+                let mark = if is_current(t) { "  [current]" } else { "" };
+                q.push_str(&format!("  [{}] {} ({}){}
+", i + 1, t, state, mark));
             }
-            q.push_str("  [s] skip -- do not map these");
-            let ans = prompt(&q);
-            let idx: Option<usize> = ans.trim().parse().ok();
+            q.push_str("  [s] skip -- don't map these");
+            let ans = prompt(&q).trim().to_string();
+            // Enter = keep the current mapping, or the first installed option.
+            let idx = if ans.is_empty() {
+                ordered
+                    .iter()
+                    .position(|t| is_current(t))
+                    .or_else(|| ordered.iter().position(|t| installed_version(probes, t).is_some()))
+                    .map(|p| p + 1)
+            } else if ans.eq_ignore_ascii_case("s") {
+                None
+            } else {
+                ans.parse::<usize>().ok().filter(|i| (1..=ordered.len()).contains(i))
+            };
             if let Some(i) = idx {
-                if i >= 1 && i <= ordered.len() {
-                    let target: &str = ordered[i - 1];
-                    for n in &routable {
-                        if *n != target {
-                            out.routes.insert(n.to_string(), target.to_string());
-                        }
+                let target: &str = ordered[i - 1];
+                for n in &routable {
+                    if *n != target {
+                        out.routes.insert(n.to_string(), target.to_string());
                     }
                 }
             }
@@ -144,7 +168,7 @@ pub fn collect_choices(
 
     // WSL as a question, not a menu option (v0.3); per-tool choice (v0.3.1).
     if wsl_available {
-        let ans = prompt("Shim linux tools from WSL? [y/N]");
+        let ans = prompt("Also map Linux tools (gcc, make, ...) from WSL so they work in Windows? [y/N]");
         if ans.trim().eq_ignore_ascii_case("y") {
             out.wsl_domain = true;
             out.wsl_tools = if wsl_found.len() <= 1 {
@@ -335,5 +359,55 @@ mod tests {
         let routes = valid_routes(&c2, &tables());
         assert!(routes.contains_key("npm"));
         assert!(!routes.contains_key("virtualenv"), "no pair table -> dropped");
+    }
+}
+
+#[cfg(test)]
+mod enter_default_tests {
+    use super::*;
+    use altshim::detect::ToolProbe;
+    use std::path::PathBuf;
+    use std::collections::BTreeMap;
+
+    fn tables() -> std::collections::BTreeMap<(String, String), altshim_common::Mapping> {
+        let mut t = BTreeMap::new();
+        for (from, to) in [("npm", "bun"), ("pnpm", "bun"), ("yarn", "bun"), ("virtualenv", "uv"), ("venv", "uv")] {
+            t.insert(
+                (from.to_string(), to.to_string()),
+                altshim_common::Mapping::parse(&format!(
+                    "[from]\nname = \"{from}\"\n[to]\ncommand = \"{to}\"\n\n[verbs]\ninstall = \"install\"\n"
+                )).unwrap(),
+            );
+        }
+        t
+    }
+
+    // v0.3.3: pressing Enter keeps the current mapping (marked [current]).
+    #[test]
+    fn enter_keeps_current_mapping() {
+        let probes = vec![
+            ToolProbe { name: "bun".into(), path: Some(PathBuf::from("/x/bun")), version: Some("bun 1.4.4".into()) },
+            ToolProbe { name: "uv".into(), path: Some(PathBuf::from("/x/uv")), version: Some("uv 0.13.7".into()) },
+            ToolProbe { name: "pip".into(), path: Some(PathBuf::from("/x/pip")), version: None },
+        ];
+        let mut current = std::collections::BTreeMap::new();
+        current.insert("npm".to_string(), "bun".to_string());
+        let answers = ["", "", "n"]; // Enter for js, Enter for python, wsl no
+        let i = std::cell::Cell::new(0usize);
+        let choices = collect_choices(
+            &|_q| {
+                let n = i.get();
+                i.set(n + 1);
+                answers.get(n).map(|s| s.to_string()).unwrap_or_default()
+            },
+            &probes,
+            &tables(),
+            false,
+            &[],
+            &current,
+        );
+        assert_eq!(choices.routes.get("npm").unwrap(), "bun");
+        assert_eq!(choices.routes.get("pnpm").unwrap(), "bun");
+        assert_eq!(choices.routes.get("virtualenv").unwrap(), "uv");
     }
 }

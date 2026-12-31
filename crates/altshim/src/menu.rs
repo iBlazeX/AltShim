@@ -197,20 +197,68 @@ pub fn run_map() {
     do_map();
 }
 
+// Latest release tag from GitHub (best-effort; None = unknown/no network).
+fn latest_release_tag() -> Option<String> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let out = std::process::Command::new("curl.exe")
+        .args([
+            "-s", "--max-time", "10",
+            "https://api.github.com/repos/iBlazeX/AltShim/releases/latest",
+        ])
+        .output()
+        .ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).to_string();
+    let key = "\"tag_name\"";
+    let i = s.find(key)?;
+    let rest = &s[i + key.len()..];
+    let a = rest.find('"')? + 1;
+    let b = rest[a..].find('"')? + a;
+    Some(rest[a..b].to_string())
+}
+
+fn is_newer(latest: &str, current: &str) -> bool {
+    let parse = |v: &str| {
+        v.trim_start_matches('v')
+            .split('.')
+            .map(|x| x.parse::<u64>().unwrap_or(0))
+            .collect::<Vec<u64>>()
+    };
+    let (l, c) = (parse(latest), parse(current));
+    for i in 0..3 {
+        let lv = l.get(i).copied().unwrap_or(0);
+        let cv = c.get(i).copied().unwrap_or(0);
+        if lv != cv {
+            return lv > cv;
+        }
+    }
+    false
+}
+
 pub fn run_menu() {
     if !is_interactive() {
         crate::usage();
     }
     clear_screen();
+    // update check: shown in the header only when a NEWER release exists
+    let update = latest_release_tag()
+        .filter(|t| is_newer(t, env!("CARGO_PKG_VERSION")));
     loop {
         let version = env!("CARGO_PKG_VERSION");
         println!("{}", format!("  AltShim v{version}").cyan());
+        if let Some(tag) = &update {
+            println!(
+                "{}",
+                format!("  update available: {tag} -- re-run the install one-liner to get it").yellow()
+            );
+        }
         println!(
             "  {}",
             format!("shims: {}", home_dir().join("shims").display()).dimmed()
         );
         println!();
-        println!("  [{}] Map shims (guided)", "1".cyan());
+        println!("  [{}] Map commands (guided setup)", "1".cyan());
         println!("  [{}] Status", "2".cyan());
         println!("  [{}] Add shim dir to User PATH", "3".cyan());
         println!("  [{}] Uninstall shims + config", "4".cyan());

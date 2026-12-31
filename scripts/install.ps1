@@ -122,7 +122,13 @@ while ($true) {
         "2" {
             # full path: altshim is NOT on PATH (only the shim dir is)
             $exe = Join-Path $Destination "altshim.exe"
-            if (Test-Path $exe) { & $exe } else { Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red }
+            if (Test-Path $exe) {
+                & $exe
+                # exiting the manager ends the bootstrap too (user request)
+                return
+            } else {
+                Write-Host "altshim.exe not found -- run option [1] first." -ForegroundColor Red
+            }
         }
         "3" { Do-Uninstall }
         "4" { return }
